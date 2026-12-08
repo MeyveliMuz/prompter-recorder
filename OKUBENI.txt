@@ -1,0 +1,239 @@
+SES TEMIZLEYICI
+===============
+
+Konusma kayitlarini yapay zeka ile temizler. Internet gerekmez, her sey bu bilgisayarda calisir.
+
+NASIL KULLANILIR
+- Ses dosyasini (m4a, mp3, wav, ogg...) masaustundeki "Sesi Temizle" kisayolunun
+  ya da bu klasordeki "Sesi Temizle.bat" dosyasinin uzerine surukleyip birak.
+  Ayni anda birden fazla dosya birakabilirsin.
+- Ya da kisayola cift tikla, acilan pencereden dosya sec.
+- Siyah pencere islemi gosterir; "Bitti" yazinca bir tusa basip kapat.
+
+CIKTILAR (orijinal dosyanin yanina kaydedilir, orijinale dokunulmaz)
+Islem baslamadan once pencerede hangi surumun uretilecegi sorulur:
+  1) Temiz  -> <ad>_temiz.m4a  : Hibrit. Konusmanin govdesi senin gercek sesin, eksik tizleri
+                                 yapay zeka tamamlar. Daha dogal, robotiklik en az.
+                                 Sadece Enter'a basarsan bu secilir.
+  2) Tam AI -> <ad>_tam_ai.m4a : Sesin tamamen yapay zeka ile yeniden olusturulmus hali. Daha
+                                 "studyo" ama dikkatli dinleyince hafif robotik gelebilir.
+  3) Ikisi
+Birden fazla dosya biraktiysan secim hepsi icin gecerli olur. Ses seviyesi orijinalle ayni tutulur.
+
+SURE (olculmus)
+- Ekran karti (NVIDIA RTX 4060) ile: 20 dakikalik kayit yaklasik 10 dakika, 2 dakikalik ~1 dakika.
+  Ekran karti bulunamazsa islemciye gecer, o zaman cok daha yavas (20 dk icin ~1 sa 45 dk).
+- Daha hizli istersen ses_temizle.py icinde NFE satirindaki 128'i 64 yap
+  (20 dakika ~7 dakikaya iner, kalite biraz dusebilir).
+
+AYARLAR (ses_temizle.py dosyasinin basinda)
+- CIKTI  : bos (varsayilan) = her seferinde sor. "hibrit", "ai" ya da "ikisi" yazarsan
+           soru sorulmaz, hep o uretilir.
+- TAU    : dusuk = orijinale daha sadik, yuksek = daha "yaratici"
+- CROSSOVER_HZ : hibritte bu frekansin altinda senin sesin kullanilir (varsayilan 4500)
+- TIZ_SINIRI_DB : 0.0. Yapay zekanin tizleri (s/ş/ç) her an, gercek kaydin ayni bantdaki
+           seviyesini bu kadar dB gecemez. Tizleri kaydetmeyen mikrofonda yapay zeka s/ş/ç
+           seslerini 4-10 dB sert uretip cizirdatiyordu; bu sinir onu engeller (sadece kisar).
+           Daha yumusak icin -4, eski davranis icin None.
+
+GEREKSINIMLER
+- Bu klasordeki venv (kendi Python ortami, CUDA'li PyTorch 2.11 iceriyor). Bu bilgisayardaki
+  Python 3.14 kurulumunu temel alir; Python 3.14 kaldirilirsa venv yeniden kurulmali.
+- Ekran karti surucusu CUDA 13 destekli olmali (su anki surucu uygun).
+- Model: Resemble Enhance (MIT lisansi) - lib/resemble_enhance/LICENSE
+
+
+
+ANLATIM HAZIRLA (YouTube anlatimi icin)
+=======================================
+
+Telefonla kaydettigin anlatimi tek seferde YouTube'a hazir hale getirir: temizlik, okuma hatasi
+kontrolu, tekrarlari kesme, studyo tarzi son islem ve YouTube ses seviyesi. Internet gerekmez,
+kaydin hicbir yere gonderilmez. "Sesi Temizle" oldugu gibi duruyor; bu ayri bir kisayol.
+
+NASIL KULLANILIR
+- Kaydi masaustundeki "Anlatım Hazırla" kisayolunun (ya da bu klasordeki "Anlatim Hazirla.bat")
+  uzerine surukleyip birak.
+- Okudugun metin varsa (.txt): kaydi ve metni BIRLIKTE secip ikisini birden birak.
+  Ya da metni kayitla ayni adla ayni klasore koy (or. "bolum5.m4a" + "bolum5.txt"), sadece kaydi birak.
+  Birden fazla kayit birakirsan her biri kendi adindaki .txt ile eslesir.
+- Kisayola cift tiklarsan once kayit, sonra metin secme penceresi acilir (metin yoksa Iptal'e bas).
+- Bitince rapor Not Defteri'nde kendiliginden acilir.
+
+KAYIT YAPARKEN
+- Hata yaparsan dur, kisa bir nefes al ve CUMLEYI BASTAN oku. Arac son okumayi tutar,
+  oncekini keser. Virgulden sonraki kismi bastan okumak da olur.
+- Tekrar okumadan once kisa da olsa durmak onemli: hic durmadan tekrar edersen (or. "bu bu kitap")
+  kesilmez, raporda "takilma" olarak cikar.
+- Uzun duraklamalar kendiliginden kisalir; dusunmek icin istedigin kadar durabilirsin.
+
+NE YAPAR (sirasiyla)
+1. Metin varsa: Whisper large-v3 kaydi kelime kelime yaziya doker ve metinle karsilastirir.
+   Kayit duraklamalardan ifadelere bolunup her ifade ayri yazilir; boylece Whisper yarim kalan
+   baslangiclari "temizleyip" atlayamaz ve yanlis okunan kelimeyi cumlenin anlamina bakip "duzeltemez".
+   - Bastan okunan cumlede son okuma tutulur, oncekiler kisa capraz gecisle kesilir.
+   - Son okuma hataliysa ve ayni cumlenin daha once hatasiz bir okumasi varsa o tutulur.
+2. Yapay zeka temizligi (Sesi Temizle'deki hibrit: govde senin gercek sesin).
+3. Kurgu: kesimler ve uzun duraklamalar (1.2 sn'den uzunlar 0.8 sn'ye iner). Kesim noktalari
+   hep sessizlige denk getirilir; kayit basi ve sonundaki bosluk/tus sesleri atilir.
+4. Mastering (ffmpeg): 80 Hz alti kesilir (ugultu, masa sesi), bogukluk azaltilir (150 Hz -2 dB,
+   300 Hz -3 dB), netlik artar (1.4 kHz +3 dB), duraklamalardaki oda sesi en fazla 12 dB kisilir,
+   yumusak kompresor, "s" sesleri yumusatilir (de-esser), ses seviyesi -14 LUFS (YouTube),
+   tepe en fazla -1 dBTP (limiter ile).
+   EQ ayarlari bu telefon kaydinin olculen tonuna gore secildi: kayit 1-1.6 kHz'de belirgin eksik,
+   bas tarafta fazla.
+
+CIKTILAR (kaydin yanina; orijinale dokunulmaz, ayni adli dosya varsa _2, _3 eklenir)
+- <ad>_anlatim.wav : 24 bit, 48 kHz. Video duzenleme programina bunu koy.
+- <ad>_anlatim.m4a : ayni ses, kucuk dosya (AAC 256 kbps).
+- <ad>_rapor.txt   :
+    1) Yeniden okunmasi gerekenler: yanlis / eksik / fazla kelime, takilma, hic okunmamis cumle.
+       Her biri icin hazir dosyadaki ("Anlatim") ve orijinal kayittaki zaman (dakika:saniye).
+    2) Dinleyip kontrol et: Whisper'in emin olamadigi yerler ve ozel isim yazim farklari
+       (cogu zaman sorun yoktur).
+    3) Otomatik kesilenler: neyin neden kesildigi. Kesim yerini bir kez dinle.
+    4) Kisaltilan duraklamalar.
+    5) Yeniden okunacak cumlelerin toplu listesi.
+  Metin vermezsen rapor sadece ses seviyesini ve kisaltilan duraklamalari icerir.
+
+HATALARI DUZELTMEK
+- Raporun 5. bolumundeki cumleleri tek bir yeni kayitta oku. O cumleleri bir .txt'ye kopyalayip
+  yeni kayitla birlikte araca verirsen, duzeltme kaydi da kontrol edilir ve ayni seviyede cikar.
+  Sonra video programinda rapordaki "Anlatim" zamanina yerlestir.
+- Bir kelimenin icindeki sesi yapay zekayla duzeltmek yok: Turkcede yerelde guvenilir degil.
+  Yanlis okunan cumleyi yeniden okumak en temiz yol.
+
+SINIRLAR
+- Whisper ozel isimleri farkli yazabilir (Solarya / Solaire); bunlar "kontrol et"e duser.
+- Whisper'in emin olmadigi (guveni %50'nin altindaki) farklar "yeniden oku"ya degil "kontrol et"e duser.
+- Telefonu tutarken cikan sesler, nefesler raporda gorunmez; sadece okunan kelimeler kontrol edilir.
+
+SURE (olculmus, RTX 4060, model yukleme dahil)
+- 49 sn'lik kayit: ~1 dk.  4 dk 52 sn'lik kayit: 3 dk 26 sn.
+  Yani kabaca kayit suresinin 0.7 kati + 30 sn (10 dk'lik kayit ~7.5 dk, tahmin).
+- Metin vermezsen Whisper adimi atlanir, biraz daha kisa surer.
+- Ekran karti yoksa her sey islemcide calisir ve cok yavaslar (Sesi Temizle'deki gibi).
+
+AYARLAR (anlatim_hazirla.py basinda)
+- TABAN            : "hibrit" (dogal, varsayilan) ya da "ai" (tamamen yapay zeka, daha "studyo")
+- DURAKLAMA_KISALT : True/False. DURAKLAMA_MAX (1.2 sn) ustundekiler DURAKLAMA_HEDEF'e (0.8 sn) iner.
+- OTOMATIK_KES     : False yaparsan tekrar okunan kisimlar kesilmez, sadece raporlanir.
+- HEDEF_LUFS / TEPE_DBTP : -14 / -1 (YouTube).
+- Mastering ayarlari (EQ, gurultu kapisi, de-esser, kompresor): lib/mastering.py basinda.
+
+GEREKSINIMLER (ek)
+- Whisper modeli: model/whisper-large-v3 (2.9 GB, Systran/faster-whisper-large-v3, MIT lisansi).
+  Silme: metinli kontrol bunsuz calismaz.
+- venv'e eklenen paketler: faster-whisper, ctranslate2, nvidia-cublas-cu12 (553 MB; Whisper'in
+  ekran kartinda calismasi icin. Yoksa Whisper islemcide calisir, 10 dk'lik kayda ~8-9 dk ekler).
+- Dosyalar: anlatim_hazirla.py, lib/mastering.py, lib/kurgu.py, lib/metin_hizala.py, lib/rapor.py
+
+
+
+ANLATIM STUDYOSU (prompter: okurken canli kontrol)
+==================================================
+
+Metni ekranda karaoke gibi gosterir. Okudukca kelimeler beyaza doner, yanlis okudugun kelime
+kirmizi olur; durup cumlenin basindan tekrar okursun. Kaydi bitirince hem hatalari kesilmis
+anlatimi hem de HICBIR SEYIN KESILMEDIGI tam surumu verir. Internet gerekmez, ses bu bilgisayardan
+cikmaz (pencere sadece bu bilgisayarda calisan yerel bir sayfadir).
+
+NASIL KULLANILIR
+1. Masaustundeki "kalabalik yok edici 3000" klasorunde "Anlatım Stüdyosu" kisayoluna (ya da bu
+   klasordeki "Anlatim Studyosu.bat") cift tikla. Gorev cubugunda kucuk siyah bir pencere olur,
+   studyo penceresi ayrica acilir. Siyah pencereyi kapatma; studyo penceresini kapatinca o da
+   birkac saniye icinde kendiliginden kapanir.
+2. Metni ver: Word belgesini (.docx) ya da .txt dosyasini pencereye surukle, ya da ustten
+   "Metin aç" / "Yapıştır". Eski Word bicimi (.doc) okunmaz: Word'de Farkli Kaydet > .docx yap.
+   Word'deki silinmis (degisiklik izleme) yazilar alinmaz. Son metin ve mikrofon secimi hatirlanir.
+3. Mikrofonu sec (ust cubuktaki liste): USB mikrofonu sec, Bluetooth kulakligi secme (ses boguk
+   olur; arac zaten uyarir). Konusunca seviye cubugu oynamali. Oynamiyorsa mikrofon Windows'ta
+   sessizde ya da seviyesi cok kisik olabilir: Ayarlar > Sistem > Ses > Giris.
+4. Nereden baslayacagini sec (istege bagli): kayittan once metinde bir cumleye tikla. O cumlenin
+   basinda mavi "▶ başla" isareti cikar, oncesi soluklasir; ust satirda "Başlangıç: N. cümle"
+   yazar. "baştan başla" yazisi metnin en basina dondurur. Secim kapatip acinca da hatirlanir.
+5. "Kaydı başlat". Sayfa secili cumleye kayar. Whisper ilk acilista birkac saniye yuklenir; kayda
+   hemen baslayabilirsin, takip yuklenince devreye girer.
+6. Oku, bitince "Bitir". Isleme ekrani acilir; bitince "Klasörü aç" / "Raporu aç" / "Yeni kayıt".
+   Bu ekranda yeniden okunacak cumleler de listelenir. Baslangic kendiliginden kaldigin yere
+   gecer ("Sonraki kayıt N. cümleden başlayacak"): son okudugun cumle hataliysa o cumleye,
+   degilse bir sonrakine. Metnin sonuna geldiysen basa doner. Baska yer istersen "Yeni kayıt"tan
+   sonra metinde istedigin cumleye tikla. Yeni metin acinca baslangic en basa doner.
+
+RENKLER
+- gri     : henuz okunmadi
+- beyaz   : dogru okundu
+- kirmizi : yanlis ya da atlanmis kelime -> dur, CUMLENIN BASINDAN tekrar oku. Son okuma tutulur,
+            onceki kesilir. Tekrar okuyunca kirmizi kaybolur.
+- sari    : Whisper emin degil ya da ozel isim farkli yazildi. Genelde sorun yoktur, sonra dinle.
+- cumle sonunda ✓ = cumle tamam, ↺ = bu cumleyi tekrar oku.
+- Kelime soylendikten ortalama ~0.5 sn sonra beyaz olur (iki kayitta olculen ortalama 0.4-0.6 sn,
+  sadece large-v3 ile 0.8 sn idi; en gec ~1.2-1.5 sn). Bu hizli tahmini large-v3-turbo yapar; kirmizi icin kesin
+  karari her zaman large-v3 verir, kisa bir duraklama gelince: cumle bitince ~1 sn icinde.
+- Metinle Turkce karakter farki (I/İ, s/ş, c/ç...) hata sayilmaz.
+
+METNI PARCA PARCA OKUMAK
+- Uzun metni birden fazla kayitta okuyabilirsin: kayit metnin herhangi bir cumlesinden baslayabilir.
+  Bu kayitta okunmayan bas ve son kisim hata sayilmaz; raporda "Bu kayittaki bolum: cumle X-Y" yazar.
+- Her kayittan sonra baslangic kaldigin yere gecer (yukarida 6. adim), yani "Yeni kayıt" deyip
+  devam etmen yeter. Secili cumleden baska bir yerden baslarsan da takip seni bulur; secim sadece
+  takibin oradan aramaya baslamasini ve sayfanin oraya kaymasini saglar.
+
+TEKRAR OKURKEN
+- Kisa da olsa dur, sonra cumlenin basina don. Hic durmadan tekrar edersen (or. "bu bu kitap")
+  kesilmeyebilir; raporda gorunur.
+- Cumleye baslayip vazgecip bastan okumak (yarim baslangic) da otomatik kesilir.
+
+CIKTILAR  (Belgeler\Anlatım Kayıtları\<tarih saat> <metin adi>\ klasorune)
+- 1 ham kayıt.wav                : mikrofondan gelen ses, oldugu gibi. Kayit sirasinda saniyede bir
+                                   diske yazilir; program cokse bile kayit kaybolmaz.
+- 2 temiz (kesilmemiş).wav / .m4a: Sesi Temizle'nin "Temiz" ciktisiyla ayni ses (ayni model,
+                                   ayni ayarlar). HICBIR YER KESILMEDI. Otomatik kesim yanlis
+                                   olursa buradan al.
+- 3 anlatım (kesilmiş).wav / .m4a: ayni temiz ses; tekrar okunan kisimlar ve yarim baslangiclar
+                                   kesildi, 1.2 sn'den uzun duraklamalar 0.8 sn'ye indi.
+                                   Video programina bunu koy.
+- rapor.txt                      : yeniden okunacaklar, kontrol edilecekler, neyin neden kesildigi
+                                   (zamanlariyla), kisaltilan duraklamalar.
+- metin.txt                      : okudugun metnin kopyasi. (_kelimeler.json: aracin ic verisi)
+Ses Sesi Temizle ile birebir ayni islenir: ses seviyesi orijinal kayitla ayni, sinirlayici / EQ /
+kompresor yok, m4a AAC 192k, kanal sayisi kayitla ayni (ayni kayitta karsilastirildi: fark -60 dB,
+yani duyulmaz). Iki dosyanin seviyesi de ayni. YouTube seviyesi (-14 LUFS) istersen video
+programinda ayarla ya da asagidaki YOUTUBE_SEVIYESI ayarini ac.
+MIKROFON AYARI (Havit GK61): Windows'un ses isleme efektleri (laptoptaki intelliGo) kaydi 7.5 kHz'de
+kesiyordu, ses bogulup temizlikte s/ş/ç cizirdiyordu. Kapatilinca kayit ~20 kHz'e cikti (olculdu):
+  - Ayarlar > Sistem > Ses > USB Microphone > Audio enhancements (Ses gelistirmeleri): Off
+  - intelliGo Neptune: "Original Sound Recording" isaretli, Microphone AI Noise Reduction: Off
+Bir Windows guncellemesi bunlari geri acarsa rapor "8 kHz ustu yok" diye uyarir.
+Bu ayarla mikrofon daha yuksek kaydeder: giris seviyesi 100'de kirpiyordu, ~75 yeterli.
+
+SURE (olculmus, RTX 4060)
+- Isleme kabaca kayit suresinin 0.8 kati: 34 sn'lik kayit ~27 sn, 53 sn'lik ~40-45 sn.
+  10 dk'lik kayit ~8 dk (tahmin).
+- Whisper (large-v3 + turbo, ekran kartinda ~5.5 GB; 8 GB kartta yetiyor) canli takip icin acik
+  durur. Ayni anda ekran kartini cok kullanan bir sey (oyun vb.) acarsan takip yavaslayabilir.
+  Isleme sirasinda kapanir, sonra yeniden yuklenir.
+
+SINIRLAR
+- Kirmizi isaret Whisper'in duyduguna dayanir: cok hizli ya da yutarak okunan kelimeyi yanlis
+  sanabilir. Emin degilsen tekrar oku; kesilmemis surum her zaman elinde.
+- Ozel isimler kirmizi olmaz, en fazla sari olur.
+- Ilk gercek kayitlarini kisa tut, raporu ve kesilmis sesi bir dinle.
+- Iki cumle arasinda metinde olmayan bir sey soylersen (or. "hmm, neyse") kesilmez; raporda
+  "fazladan ... soylenmis" diye o cumlenin altinda gorunur. Kesilmesini istersen o cumleyi bastan oku.
+- Ayni anda tek studyo calisir; kisayola tekrar basarsan acik olanin penceresi gelir.
+
+AYARLAR (anlatim_studyosu.py basinda)
+- YOUTUBE_SEVIYESI : False (Sesi Temizle gibi). True: -14 LUFS / tepe -1 dBTP, sinirlayici ile.
+- HEDEF_LUFS / TEPE_DBTP : -14 / -1 (sadece YOUTUBE_SEVIYESI = True iken)
+- DURAKLAMA_KISALT / DURAKLAMA_MAX / DURAKLAMA_HEDEF : True / 1.2 / 0.8
+- SES_ZINCIRI : False. True yaparsan (YOUTUBE_SEVIYESI ile) Anlatim Hazirla'daki EQ/kompresor de uygulanir.
+- KAYIT_KOK : kayitlarin gidecegi klasor.
+- ARA_MODEL : "whisper-large-v3-turbo". Kelimeleri hizlica beyaz yapan model. "" yaparsan ya da
+  model klasoru yoksa bunu da large-v3 yapar (~0.3-0.4 sn daha gec). Kirmizi kararini etkilemez.
+
+DOSYALAR
+- anlatim_studyosu.py, Anlatim Studyosu.bat, web/studyo.html, lib/kayit.py, lib/canli_hizala.py
+  (+ Anlatim Hazirla'nin lib dosyalari). studyo_ayar.json: son metin, mikrofon, yazi boyu.
+- model/whisper-large-v3-turbo (1.6 GB, mobiuslabsgmbh/faster-whisper-large-v3-turbo, MIT lisansi):
+  sadece studyonun canli hizli tahmini icin. Silinirse studyo calisir, takip biraz gecikir.

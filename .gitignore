@@ -1,0 +1,24 @@
+# Yerel ortam ve modeller (buyuk; README'deki gibi yeniden kurulur/indirilir)
+venv/
+model/
+__pycache__/
+*.pyc
+
+# Kisisel: son metin, mikrofon ve studyo ayarlari
+studyo_ayar.json
+
+# Kisisel: ses kayitlari, metinler ve ciktilar (bu klasore konursa bile yuklenmesin)
+Anlatım Kayıtları/
+*.wav
+*.m4a
+*.mp3
+*.ogg
+*.opus
+*.flac
+*.aac
+*.wma
+*.mp4
+*.webm
+*.docx
+*.doc
+*.log

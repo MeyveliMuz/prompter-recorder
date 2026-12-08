@@ -1,0 +1,452 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Anlatım Stüdyosu</title>
+<style>
+:root{
+  --bg:#0f1115; --panel:#171a20; --line:#272b33; --soluk:#8a919c;
+  --bekliyor:#4c525d; --gecici:#ffffff; --dogru:#ffffff; --yanlis:#ff5c5c; --sari:#ffc94d;
+  --yesil:#48d18a; --mavi:#4da3ff; --fs:44px;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--dogru);font-family:"Segoe UI",system-ui,sans-serif}
+body{min-height:100vh}
+button,select{font:inherit;color:inherit}
+button{background:#232731;border:1px solid #333845;border-radius:8px;padding:7px 12px;cursor:pointer;font-size:14px}
+button:hover:not(:disabled){background:#2b303b}
+button:disabled{opacity:.4;cursor:default}
+select{background:#232731;border:1px solid #333845;border-radius:8px;padding:6px 8px;font-size:14px;max-width:260px}
+
+#ust{position:fixed;top:0;left:0;right:0;z-index:10;background:var(--panel);border-bottom:1px solid var(--line)}
+#bar{height:60px;display:flex;align-items:center;gap:10px;padding:0 16px}
+#baslik{font-weight:600;font-size:15px;margin-right:6px;white-space:nowrap}
+#metinAd{color:var(--soluk);font-size:13px;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ayrac{width:1px;height:28px;background:var(--line);margin:0 4px}
+#olcer{width:150px;height:10px;border-radius:5px;background:#252932;overflow:hidden;position:relative}
+#olcerDolu{position:absolute;inset:0;background:linear-gradient(90deg,#3ecf7a 0%,#3ecf7a 70%,#ffc94d 85%,#ff5c5c 97%);clip-path:inset(0 100% 0 0);transition:clip-path .08s}
+#seviyeYazi{font-size:12px;color:var(--soluk);width:120px;white-space:nowrap}
+.bosluk{flex:1}
+#saat{font-variant-numeric:tabular-nums;font-size:22px;font-weight:600;color:var(--soluk);min-width:70px;text-align:right}
+#saat.kayit{color:var(--yanlis)}
+#kaydet{background:#c62f2f;border-color:#d84a4a;color:#fff;font-weight:600;border-radius:22px;padding:9px 20px;font-size:15px}
+#kaydet:hover:not(:disabled){background:#d63a3a}
+#kaydet.dur,#kaydet.dur:hover:not(:disabled){background:#2d323d;border-color:#454b58}
+#kaydet .nokta{display:inline-block;width:10px;height:10px;border-radius:50%;background:#fff;margin-right:8px;vertical-align:0}
+#kaydet.dur .nokta{border-radius:2px;background:var(--yanlis)}
+#durumSatiri{display:flex;gap:16px;align-items:center;padding:0 16px 8px;font-size:13px;color:var(--soluk);min-height:22px;flex-wrap:wrap}
+.uyari{color:var(--sari)}
+.hata{color:var(--yanlis)}
+
+#sahne{padding:32vh 48px 70vh;max-width:1060px;margin:0 auto}
+#metin{font-size:var(--fs);line-height:1.75;font-weight:500;letter-spacing:.005em}
+#metin p{margin:0 0 .9em}
+.w{color:var(--bekliyor);transition:color .2s;position:relative;border-radius:4px}
+.w.gec{color:var(--gecici)}
+.w.ok{color:var(--dogru)}
+.w.yan{color:var(--yanlis)}
+.w.eks{color:var(--yanlis);text-decoration:line-through;text-decoration-thickness:.07em;opacity:.75}
+.w.emn{color:var(--sari)}
+.w.cur{box-shadow:0 .09em 0 var(--mavi)}
+.w.faz::before{content:"";position:absolute;left:-.17em;top:.18em;bottom:.12em;width:.07em;min-width:3px;background:var(--yanlis);border-radius:2px}
+.duy{position:absolute;left:0;top:100%;margin-top:-.42em;font-size:.36em;line-height:1;color:var(--yanlis);white-space:nowrap;font-weight:400;opacity:.9;pointer-events:none}
+.w.emn .duy{color:var(--sari)}
+.w.once{opacity:.38}
+.w.once.ok,.w.once.gec,.w.once.yan,.w.once.eks,.w.once.emn{opacity:1}
+body.secilebilir .w{cursor:pointer}
+body.secilebilir .w:hover{background:rgba(77,163,255,.16)}
+.basSar{white-space:nowrap}
+.basIsaret{display:inline-block;font-size:.42em;font-weight:600;color:#fff;background:var(--mavi);border-radius:6px;padding:.1em .45em;margin-right:.35em;vertical-align:.35em;line-height:1.3;pointer-events:none}
+#basBilgi{color:var(--mavi)}
+#basBilgi a{color:var(--soluk);cursor:pointer;text-decoration:underline;margin-left:6px}
+.cs{font-size:.62em;margin-left:.12em;display:inline-block;width:.9em;vertical-align:.12em}
+.cs.ok::after{content:"✓";color:var(--yesil)}
+.cs.hata::after{content:"↺";color:var(--yanlis);font-weight:700}
+.cs.kontrol::after{content:"?";color:var(--sari);font-weight:700}
+
+#bos{position:fixed;inset:110px 40px 70px;border:2px dashed #353a45;border-radius:18px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;color:var(--soluk);font-size:20px;text-align:center}
+#bos.surukle{border-color:var(--mavi);color:var(--dogru)}
+#bos b{color:var(--dogru)}
+
+#alt{position:fixed;bottom:0;left:0;right:0;background:rgba(15,17,21,.92);border-top:1px solid var(--line);padding:8px 16px;font-size:13px;color:var(--soluk);display:flex;gap:18px;flex-wrap:wrap;z-index:5}
+#alt i{font-style:normal;font-weight:600}
+
+.perde{position:fixed;inset:0;background:rgba(8,9,12,.78);display:none;align-items:center;justify-content:center;z-index:20}
+.perde.acik{display:flex}
+.kart{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:26px 30px;width:min(640px,92vw);max-height:88vh;overflow:auto}
+.kart h2{margin:0 0 14px;font-size:22px}
+#adimlar{list-style:none;margin:0 0 16px;padding:0;font-size:15px}
+#adimlar li{padding:5px 0;color:var(--soluk)}
+#adimlar li.bitti{color:var(--dogru)}
+#adimlar li.bitti::before{content:"✓  ";color:var(--yesil)}
+#adimlar li.simdi{color:var(--dogru);font-weight:600}
+#adimlar li.simdi::before{content:"●  ";color:var(--mavi)}
+.cubuk{height:8px;background:#252932;border-radius:4px;overflow:hidden;margin:4px 0 14px}
+.cubuk div{height:100%;background:var(--mavi);width:0;transition:width .4s}
+#sonuc{font-size:15px;line-height:1.6}
+#sonuc .dosya{color:var(--soluk);font-size:13px}
+.okuListe{margin:0 0 10px;padding-left:20px;font-size:14px;color:var(--dogru)}
+.dugmeler{display:flex;gap:10px;margin-top:18px;flex-wrap:wrap}
+.dugmeler .ana{background:#2a5bd7;border-color:#3d6ef0;color:#fff}
+@media (max-width:1150px){#baslik,#seviyeYazi{display:none}#metinAd{max-width:110px}}
+@media (max-width:900px){#metinAd{display:none}select{max-width:170px}#olcer{width:90px}#sahne{padding-left:24px;padding-right:24px}}
+textarea{width:100%;height:50vh;background:#0f1115;color:#fff;border:1px solid #333845;border-radius:8px;padding:12px;font:16px/1.5 "Segoe UI",sans-serif;resize:vertical}
+</style>
+</head>
+<body>
+<div id="ust">
+  <div id="bar">
+    <span id="baslik">Anlatım Stüdyosu</span>
+    <button id="metinAc" title="Okuyacağın metni seç (Word .docx ya da .txt)">Metin aç</button>
+    <button id="yapistir" title="Metni yapıştır">Yapıştır</button>
+    <span id="metinAd"></span>
+    <span class="ayrac"></span>
+    <select id="cihaz" title="Mikrofon"></select>
+    <div id="olcer" title="Mikrofon seviyesi"><div id="olcerDolu"></div></div>
+    <span id="seviyeYazi"></span>
+    <span class="bosluk"></span>
+    <button id="kucult" title="Yazıyı küçült">A−</button>
+    <button id="buyut" title="Yazıyı büyüt">A+</button>
+    <span id="saat">0:00</span>
+    <button id="kaydet"><span class="nokta"></span><span id="kaydetYazi">Kaydı başlat</span></button>
+  </div>
+  <div id="durumSatiri"><span id="wDurum"></span><span id="basBilgi"></span><span id="uyari" class="uyari"></span><span id="hataYazi" class="hata"></span></div>
+</div>
+
+<div id="bos">
+  <div><b>Okuyacağın metni</b> buraya sürükle<br>ya da üstten <b>Metin aç</b> / <b>Yapıştır</b></div>
+  <div style="font-size:15px">Okudukça kelimeler beyaza döner. Yanlış okursan kırmızı olur:<br>durup cümlenin başından tekrar oku, son okuma tutulur.</div>
+</div>
+<div id="sahne"><div id="metin"></div></div>
+
+<div id="alt">
+  <span><i style="color:var(--dogru)">beyaz</i> doğru</span>
+  <span><i style="color:var(--yanlis)">kırmızı</i> yanlış / eksik → cümlenin başından tekrar oku</span>
+  <span><i style="color:var(--sari)">sarı</i> emin değil (sonra dinle)</span>
+  <span><i style="color:var(--yesil)">✓</i> cümle tamam <i style="color:var(--yanlis);margin-left:8px">↺</i> tekrar oku</span>
+  <span class="bosluk"></span>
+  <span>Başlamak istediğin cümleye tıkla. Hatada: cümlenin başına dön, tekrar oku.</span>
+</div>
+
+<input type="file" id="dosya" accept=".txt,.docx,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
+
+<div class="perde" id="yapistirPerde"><div class="kart">
+  <h2>Metni yapıştır</h2>
+  <textarea id="yapistirAlan" placeholder="Okuyacağın metni buraya yapıştır (Ctrl+V)"></textarea>
+  <div class="dugmeler"><button class="ana" id="yapistirTamam">Tamam</button><button id="yapistirIptal">Vazgeç</button></div>
+</div></div>
+
+<div class="perde" id="islemPerde"><div class="kart">
+  <h2 id="islemBaslik">Kayıt işleniyor…</h2>
+  <ul id="adimlar"></ul>
+  <div class="cubuk" id="islemCubuk"><div></div></div>
+  <div id="sonuc"></div>
+  <div class="dugmeler" id="islemDugmeler" style="display:none">
+    <button class="ana" id="klasorAc">Klasörü aç</button>
+    <button id="raporAc">Raporu aç</button>
+    <button id="yeniKayit">Yeni kayıt</button>
+  </div>
+</div></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const SINIF = {"0": "", "1": "ok", "2": "yan", "3": "eks", "4": "emn", "5": "gec"};
+let els = [], isaretler = {}, onceki = "", oncekiH = {}, oncekiF = new Set(), cur = -1;
+let kayitta = false, islemVar = false, metinVar = false, kullaniciKaydirdi = 0, fs = 44;
+let seviyeGecmis = [], sonDurum = null;
+let bas = 0, tokCumle = [], cumleIlk = {}, basEl = null;   // okumaya baslanacak cumle
+
+async function post(yol, govde, ham) {
+  const r = await fetch(yol, {method: "POST", body: ham ? govde : JSON.stringify(govde || {}),
+    headers: {"Content-Type": ham ? "application/octet-stream" : "application/json"}});
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.hata || "beklenmeyen hata");
+  return j;
+}
+function hataGoster(m) { $("#hataYazi").textContent = m || ""; if (m) setTimeout(() => { if ($("#hataYazi").textContent === m) $("#hataYazi").textContent = ""; }, 8000); }
+
+// ---------------------------------------------------------------- metin
+function metniCiz(m) {
+  const kap = $("#metin");
+  kap.innerHTML = "";
+  els = []; isaretler = {}; onceki = ""; oncekiH = {}; oncekiF = new Set(); cur = -1;
+  tokCumle = []; cumleIlk = {}; basEl = null;
+  metinVar = !!m;
+  $("#bos").style.display = m ? "none" : "flex";
+  $("#metinAd").textContent = m ? `${m.ad} · ${m.cumle} cümle, ${m.kelime} kelime` : "";
+  if (!m) { $("#basBilgi").innerHTML = ""; return; }
+  let p = null, sonPara = -1;
+  const son = {};
+  m.tokens.forEach((t, n) => { son[t[1]] = n; });
+  m.tokens.forEach((t, n) => {
+    if (t[2] !== sonPara) { p = document.createElement("p"); kap.appendChild(p); sonPara = t[2]; }
+    else p.appendChild(document.createTextNode(" "));
+    const s = document.createElement("span");
+    s.className = "w"; s.textContent = t[0]; s.dataset.n = n;
+    p.appendChild(s); els.push(s);
+    tokCumle.push(t[1]); if (!(t[1] in cumleIlk)) cumleIlk[t[1]] = n;
+    if (son[t[1]] === n) {
+      const c = document.createElement("span"); c.className = "cs"; p.appendChild(c); isaretler[n] = c;
+    }
+  });
+  bas = -1;
+  basIsaretle(m.bas || 0, true);
+}
+
+// ---------------------------------------------------------------- baslangic cumlesi
+function basIsaretle(k, kaydirsin) {
+  if (k === bas && basEl) return;
+  bas = k;
+  if (basEl) { basEl.replaceWith(basEl.lastChild); basEl = null; }   // rozeti kaldir, kelimeyi yerine koy
+  els.forEach((el, n) => el.classList.toggle("once", tokCumle[n] < bas));
+  const ilk = els[cumleIlk[bas]];
+  if (ilk && bas > 0) {
+    // rozet + ilk kelime tek parca: satir sonunda birbirinden ayrilmasin
+    basEl = document.createElement("span"); basEl.className = "basSar";
+    const r = document.createElement("span"); r.className = "basIsaret"; r.textContent = "▶ başla";
+    ilk.parentNode.insertBefore(basEl, ilk);
+    basEl.append(r, ilk);
+  }
+  const b = $("#basBilgi");
+  b.innerHTML = "";
+  if (bas > 0) {
+    b.append(`Başlangıç: ${bas + 1}. cümle`);
+    const a = document.createElement("a"); a.textContent = "baştan başla"; a.onclick = () => basSec(0);
+    b.appendChild(a);
+  }
+  if (kaydirsin) basaKaydir(false);
+}
+function basaKaydir(yumusak) {
+  const el = els[cumleIlk[bas]];
+  if (!el || bas === 0) { window.scrollTo({top: 0, behavior: yumusak ? "smooth" : "auto"}); return; }
+  const y = el.getBoundingClientRect().top + window.scrollY - window.innerHeight * 0.36;
+  window.scrollTo({top: Math.max(0, y), behavior: yumusak ? "smooth" : "auto"});
+}
+async function basSec(k) {
+  if (kayitta || islemVar || !metinVar) return;
+  try { const j = await post("/api/bas", {cumle: k}); basIsaretle(j.bas, false); }
+  catch (err) { hataGoster(err.message); }
+}
+$("#metin").addEventListener("click", e => {
+  const w = e.target.closest(".w");
+  if (!w || kayitta || islemVar) return;
+  if (window.getSelection && String(window.getSelection())) return;   // yazi secerken degil
+  basSec(tokCumle[+w.dataset.n]);
+});
+
+function ekraniUygula(e) {
+  const s = e.s;
+  for (let n = 0; n < els.length; n++) {
+    if (s[n] !== onceki[n]) {
+      const el = els[n];
+      el.classList.remove("ok", "yan", "eks", "emn", "gec");
+      if (SINIF[s[n]]) el.classList.add(SINIF[s[n]]);
+    }
+  }
+  onceki = s;
+  // duyulan kelime (kirmizi/sari kelimenin altinda)
+  for (const n in oncekiH) if (!(n in e.h)) { const d = els[n] && els[n].querySelector(".duy"); if (d) d.remove(); }
+  for (const n in e.h) {
+    const el = els[n]; if (!el) continue;
+    let d = el.querySelector(".duy");
+    if (!d) { d = document.createElement("span"); d.className = "duy"; el.appendChild(d); }
+    d.textContent = "duyulan: " + e.h[n];
+  }
+  oncekiH = e.h;
+  const f = new Set(e.f);
+  for (const n of oncekiF) if (!f.has(n) && els[n]) els[n].classList.remove("faz");
+  for (const n of f) if (els[n]) els[n].classList.add("faz");
+  oncekiF = f;
+  for (const n in isaretler) isaretler[n].className = "cs " + (e.i[n] || "");
+  if (e.c !== cur) {
+    if (els[cur]) els[cur].classList.remove("cur");
+    cur = e.c;
+    if (els[cur]) els[cur].classList.add("cur");
+    if (kayitta) kaydir();
+  }
+}
+
+function kaydir(zorla) {
+  if (!zorla && Date.now() - kullaniciKaydirdi < 4000) return;
+  const el = els[Math.min(cur, els.length - 1)];
+  if (!el) return;
+  const y = el.getBoundingClientRect().top + window.scrollY - window.innerHeight * 0.36;
+  if (Math.abs(y - window.scrollY) > 24) window.scrollTo({top: Math.max(0, y), behavior: "smooth"});
+}
+["wheel", "touchmove", "keydown"].forEach(ev => window.addEventListener(ev, () => { kullaniciKaydirdi = Date.now(); }, {passive: true}));
+
+async function metinYukle(dosyaVeyaBlob, ad) {
+  try {
+    const j = await post("/api/metin?ad=" + encodeURIComponent(ad), dosyaVeyaBlob, true);
+    metniCiz(j.metin);
+  } catch (err) { hataGoster(err.message); }
+}
+$("#metinAc").onclick = () => $("#dosya").click();
+$("#dosya").onchange = e => { const f = e.target.files[0]; if (f) metinYukle(f, f.name); e.target.value = ""; };
+$("#yapistir").onclick = () => { $("#yapistirAlan").value = ""; $("#yapistirPerde").classList.add("acik"); $("#yapistirAlan").focus(); };
+$("#yapistirIptal").onclick = () => $("#yapistirPerde").classList.remove("acik");
+$("#yapistirTamam").onclick = () => {
+  const t = $("#yapistirAlan").value.trim();
+  $("#yapistirPerde").classList.remove("acik");
+  if (t) metinYukle(new Blob([t], {type: "text/plain;charset=utf-8"}), "yapıştırılan metin");
+};
+document.addEventListener("dragover", e => { e.preventDefault(); if (!kayitta) $("#bos").classList.add("surukle"); });
+document.addEventListener("dragleave", () => $("#bos").classList.remove("surukle"));
+document.addEventListener("drop", e => {
+  e.preventDefault(); $("#bos").classList.remove("surukle");
+  if (kayitta || islemVar) return;
+  const f = [...e.dataTransfer.files].find(f => /\.(txt|docx?)$/i.test(f.name) || f.type.startsWith("text/"));
+  if (f) metinYukle(f, f.name); else hataGoster("Sadece Word (.docx) ya da .txt metin dosyası bırakabilirsin.");
+});
+
+// ---------------------------------------------------------------- yazi boyu
+function yaziBoyu(d) {
+  fs = Math.max(24, Math.min(88, fs + d));
+  document.documentElement.style.setProperty("--fs", fs + "px");
+  clearTimeout(yaziBoyu.t);
+  yaziBoyu.t = setTimeout(() => post("/api/ayar", {font: fs}).catch(() => {}), 600);
+  if (cur >= 0) setTimeout(() => kaydir(true), 50);
+}
+$("#kucult").onclick = () => yaziBoyu(-4);
+$("#buyut").onclick = () => yaziBoyu(4);
+
+// ---------------------------------------------------------------- mikrofon
+let cihazlar = [];
+function bogukUyari() {
+  const c = cihazlar.find(c => c.kimlik === $("#cihaz").value);
+  return c && c.boguk ? "Bu bir Bluetooth kulaklık mikrofonu: ses boğuk kaydedilir. USB mikrofonu seç." : "";
+}
+$("#cihaz").onchange = async e => {
+  try { await post("/api/cihaz", {kimlik: e.target.value}); } catch (err) { hataGoster(err.message); }
+};
+
+// ---------------------------------------------------------------- kayit
+$("#kaydet").onclick = async () => {
+  try {
+    if (!kayitta) {
+      if (!metinVar && !confirm("Metin yüklenmedi. Takip olmadan sadece kayıt + temizlik yapılsın mı?")) return;
+      await post("/api/basla");
+      kayitta = true; cur = -1;
+      basaKaydir(true);
+    } else {
+      if (!confirm("Kaydı bitirip işleyeyim mi?")) return;
+      await post("/api/bitir");
+    }
+  } catch (err) { hataGoster(err.message); }
+};
+$("#klasorAc").onclick = () => post("/api/ac", {ne: "klasor"});
+$("#raporAc").onclick = () => post("/api/ac", {ne: "rapor"});
+$("#yeniKayit").onclick = async () => { try { await post("/api/yeni"); } catch (err) { hataGoster(err.message); } };
+
+function sureYaz(s) { s = Math.floor(s); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); }
+
+// ---------------------------------------------------------------- durum
+function durumuUygula(d) {
+  sonDurum = d;
+  kayitta = d.kayit;
+  // seviye olcer
+  const sv = Math.max(-60, Math.min(0, d.seviye));
+  $("#olcerDolu").style.clipPath = `inset(0 ${100 - (sv + 60) / 60 * 100}% 0 0)`;
+  seviyeGecmis.push(d.seviye); if (seviyeGecmis.length > 25) seviyeGecmis.shift();
+  const tepe = Math.max(...seviyeGecmis);
+  let sy = "";
+  if (d.kirpma || tepe > -1) { sy = "ÇOK YÜKSEK"; $("#seviyeYazi").style.color = "var(--yanlis)"; }
+  else if (tepe > -40) { sy = tepe > -6 ? "yüksek ama iyi" : (tepe < -30 ? "biraz kısık" : "seviye iyi"); $("#seviyeYazi").style.color = tepe < -30 ? "var(--sari)" : "var(--soluk)"; }
+  else { sy = "sessiz"; $("#seviyeYazi").style.color = "var(--soluk)"; }
+  $("#seviyeYazi").textContent = sy;
+  // dugmeler
+  const islem = d.islem;
+  const oncekiIslem = islemVar;
+  islemVar = !!islem;
+  if (oncekiIslem && !islemVar && metinVar) setTimeout(() => basaKaydir(true), 50);   // yeni kayit: baslangica git
+  $("#kaydet").classList.toggle("dur", kayitta);
+  $("#kaydetYazi").textContent = kayitta ? "Bitir" : "Kaydı başlat";
+  $("#kaydet").disabled = islemVar;
+  ["#metinAc", "#yapistir", "#cihaz"].forEach(s => $(s).disabled = kayitta || islemVar);
+  document.body.classList.toggle("secilebilir", metinVar && !kayitta && !islemVar);
+  if (metinVar && typeof d.bas === "number" && d.bas !== bas && !kayitta) basIsaretle(d.bas, !islemVar);
+  $("#basBilgi").style.display = kayitta ? "none" : "";
+  $("#saat").textContent = sureYaz(kayitta ? d.sure : (islem ? islem.sure || 0 : 0));
+  $("#saat").classList.toggle("kayit", kayitta);
+  // durum satiri
+  const w = {"yükleniyor": "Whisper hazırlanıyor… (kayda başlayabilirsin, takip birazdan başlar)",
+             "hazır": metinVar ? (kayitta ? (d.bekleyen > 2 ? "Takip biraz geride, yetişiyor…" : "Dinliyorum") : "Hazır") : "Hazır (metin yüklenince takip edilir)",
+             "yok": "Whisper modeli bulunamadı: takip yapılamaz", "hata": "Whisper açılamadı: takip yapılamaz",
+             "işlem sırasında kapalı": ""}[d.whisper] ?? d.whisper;
+  $("#wDurum").textContent = w;
+  const uy = [d.mic_hata, d.sessiz ? "10 saniyedir mikrofondan ses gelmiyor: sessize alınmış ya da yanlış mikrofon seçili olabilir." : "", d.boguk && !bogukUyari() ? "Kayıtta 8 kHz üstü yok (ses boğuk): Windows'ta mikrofonun Ses geliştirmeleri'ni kapat, intelliGo Neptune'da Original Sound Recording'i işaretle." : "", bogukUyari(), d.mesaj].filter(Boolean);
+  $("#uyari").textContent = uy.join("  ·  ");
+  if (d.ekran) ekraniUygula(d.ekran);
+  islemiCiz(islem);
+}
+
+function islemiCiz(I) {
+  const perde = $("#islemPerde");
+  perde.classList.toggle("acik", !!I);
+  if (!I) return;
+  const ul = $("#adimlar");
+  ul.innerHTML = "";
+  I.adimlar.forEach((a, k) => {
+    const li = document.createElement("li");
+    li.textContent = a;
+    li.className = (k < I.adim || I.bitti) ? "bitti" : "simdi";
+    ul.appendChild(li);
+  });
+  $("#islemCubuk").style.display = I.bitti ? "none" : "block";
+  $("#islemCubuk div").style.width = Math.round((I.yuzde || 0) * 100) + "%";
+  const sonuc = $("#sonuc");
+  if (I.hata) {
+    $("#islemBaslik").textContent = "İşlem tamamlanamadı";
+    sonuc.innerHTML = `<p class="hata"></p><p class="dosya">Ham kayıt güvende: klasörde “1 ham kayıt.wav”.</p>`;
+    sonuc.querySelector(".hata").textContent = I.hata;
+  } else if (I.bitti) {
+    $("#islemBaslik").textContent = "Hazır!";
+    const o = I.ozet;
+    let h = "";
+    if (o) {
+      h += o.oku ? `<p><b style="color:var(--yanlis)">${o.oku} cümle</b> yeniden okunmalı:</p><ul class="okuListe"></ul>` : `<p style="color:var(--yesil)">Bütün cümleler metne uygun okunmuş.</p>`;
+      if (o.kontrol) h += `<p><b style="color:var(--sari)">${o.kontrol} cümle</b> dinleyip kontrol et.</p>`;
+      h += `<p>${o.kesilen} tekrar otomatik kesildi.</p>`;
+    }
+    if (I.sonraki) h += `<p style="color:var(--mavi)">Sonraki kayıt <b>${I.sonraki}. cümleden</b> başlayacak (kaldığın yer). Değiştirmek için “Yeni kayıt”tan sonra metinde bir cümleye tıkla.</p>`;
+    (I.uyarilar || []).forEach(u => { h += `<p class="uyari"></p>`; });
+    h += `<p class="dosya">Kayıt ${sureYaz(I.sure || 0)} → anlatım ${sureYaz(I.sure_anlatim || 0)} · ${sureYaz(I.gecen || 0)} sürdü<br>
+      Klasörde: <b>1 ham kayıt</b> (dokunulmamış), <b>2 temiz (kesilmemiş)</b> (hiçbir şey çıkarılmadı),
+      <b>3 anlatım (kesilmiş)</b> (tekrarlar ve uzun duraklamalar çıkarıldı), <b>rapor</b>.</p>`;
+    sonuc.innerHTML = h;
+    sonuc.querySelectorAll(".uyari").forEach((p, k) => p.textContent = I.uyarilar[k]);
+    const ul = sonuc.querySelector(".okuListe");
+    if (ul) (I.oku || []).forEach(t => { const li = document.createElement("li"); li.textContent = t; ul.appendChild(li); });
+  } else {
+    $("#islemBaslik").textContent = "Kayıt işleniyor…";
+    sonuc.innerHTML = `<p class="dosya">Geçen süre ${sureYaz(I.gecen || 0)}. Ham kayıt zaten kaydedildi; bu pencereyi kapatsan da işlem arka planda biter.</p>`;
+  }
+  $("#islemDugmeler").style.display = I.bitti ? "flex" : "none";
+  $("#raporAc").style.display = I.rapor ? "" : "none";
+}
+
+// ---------------------------------------------------------------- baslangic
+async function basla() {
+  let b = null;
+  for (let k = 0; !b; k++) {
+    try { b = await (await fetch("/api/baslangic")).json(); }
+    catch (err) { $("#wDurum").textContent = "Uygulamaya bağlanılıyor…"; await new Promise(r => setTimeout(r, Math.min(3000, 300 * (k + 1)))); }
+  }
+  cihazlar = b.cihazlar;
+  const sel = $("#cihaz");
+  sel.innerHTML = "";
+  if (!cihazlar.length) { const o = document.createElement("option"); o.textContent = "Mikrofon bulunamadı"; sel.appendChild(o); }
+  cihazlar.forEach(c => { const o = document.createElement("option"); o.value = c.kimlik; o.textContent = c.ad + (c.boguk ? " (boğuk)" : ""); sel.appendChild(o); });
+  if (b.cihaz) sel.value = b.cihaz;
+  fs = b.font || 44;
+  document.documentElement.style.setProperty("--fs", fs + "px");
+  metniCiz(b.metin);
+  const es = new EventSource("/api/canli");
+  es.onmessage = ev => { try { durumuUygula(JSON.parse(ev.data)); } catch (err) { console.error(err); } };
+  es.onerror = () => { $("#wDurum").textContent = "Uygulamaya bağlanılamıyor (siyah pencere kapandı mı?)"; };
+}
+window.addEventListener("pagehide", () => navigator.sendBeacon("/api/kapandi"));
+basla();
+</script>
+</body>
+</html>
