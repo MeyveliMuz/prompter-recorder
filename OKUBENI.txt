@@ -130,8 +130,8 @@ GEREKSINIMLER (ek)
 
 
 
-ANLATIM STUDYOSU (prompter: okurken canli kontrol)
-==================================================
+PROMPTER RECORDER (eski adi Anlatim Studyosu; okurken canli kontrol)
+====================================================================
 
 Metni ekranda karaoke gibi gosterir. Okudukca kelimeler beyaza doner, yanlis okudugun kelime
 kirmizi olur; durup cumlenin basindan tekrar okursun. Kaydi bitirince hem hatalari kesilmis
@@ -139,9 +139,9 @@ anlatimi hem de HICBIR SEYIN KESILMEDIGI tam surumu verir. Internet gerekmez, se
 cikmaz (pencere sadece bu bilgisayarda calisan yerel bir sayfadir).
 
 NASIL KULLANILIR
-1. Masaustundeki "kalabalik yok edici 3000" klasorunde "Anlatım Stüdyosu" kisayoluna (ya da bu
-   klasordeki "Anlatim Studyosu.bat") cift tikla. Gorev cubugunda kucuk siyah bir pencere olur,
-   studyo penceresi ayrica acilir. Siyah pencereyi kapatma; studyo penceresini kapatinca o da
+1. Masaustundeki "kalabalik yok edici 3000" klasorunde "Prompter Recorder" kisayoluna (ya da bu
+   klasordeki "Prompter Recorder.bat") cift tikla. Gorev cubugunda kucuk siyah bir pencere olur,
+   uygulama penceresi ayrica acilir. Siyah pencereyi kapatma; uygulama penceresini kapatinca o da
    birkac saniye icinde kendiliginden kapanir.
 2. Metni ver: Word belgesini (.docx) ya da .txt dosyasini pencereye surukle, ya da ustten
    "Metin aç" / "Yapıştır". Eski Word bicimi (.doc) okunmaz: Word'de Farkli Kaydet > .docx yap.
@@ -221,7 +221,7 @@ SINIRLAR
 - Ilk gercek kayitlarini kisa tut, raporu ve kesilmis sesi bir dinle.
 - Iki cumle arasinda metinde olmayan bir sey soylersen (or. "hmm, neyse") kesilmez; raporda
   "fazladan ... soylenmis" diye o cumlenin altinda gorunur. Kesilmesini istersen o cumleyi bastan oku.
-- Ayni anda tek studyo calisir; kisayola tekrar basarsan acik olanin penceresi gelir.
+- Ayni anda tek kopya calisir; kisayola tekrar basarsan acik olanin penceresi gelir.
 
 AYARLAR (anlatim_studyosu.py basinda)
 - YOUTUBE_SEVIYESI : False (Sesi Temizle gibi). True: -14 LUFS / tepe -1 dBTP, sinirlayici ile.
@@ -233,7 +233,7 @@ AYARLAR (anlatim_studyosu.py basinda)
   model klasoru yoksa bunu da large-v3 yapar (~0.3-0.4 sn daha gec). Kirmizi kararini etkilemez.
 
 DOSYALAR
-- anlatim_studyosu.py, Anlatim Studyosu.bat, web/studyo.html, lib/kayit.py, lib/canli_hizala.py
+- anlatim_studyosu.py, Prompter Recorder.bat, web/studyo.html, web/favicon.ico + ikon.svg (ikon), lib/kayit.py, lib/canli_hizala.py
   (+ Anlatim Hazirla'nin lib dosyalari). studyo_ayar.json: son metin, mikrofon, yazi boyu.
 - model/whisper-large-v3-turbo (1.6 GB, mobiuslabsgmbh/faster-whisper-large-v3-turbo, MIT lisansi):
-  sadece studyonun canli hizli tahmini icin. Silinirse studyo calisir, takip biraz gecikir.
+  sadece Prompter Recorder'in canli hizli tahmini icin. Silinirse yine calisir, takip biraz gecikir.

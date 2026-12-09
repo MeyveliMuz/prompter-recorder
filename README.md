@@ -1,10 +1,10 @@
-# Ses Temizleyici ve Anlatım Stüdyosu
+# Prompter Recorder
 
 YouTube anlatımı için yerel (internetsiz) ses araçları. Ses bilgisayardan çıkmaz.
 
 - **Sesi Temizle** (`ses_temizle.py`): Konuşma kaydını Resemble Enhance ile temizler. Gövde gerçek ses kalır, eksik tizleri yapay zekâ tamamlar (hibrit).
 - **Anlatım Hazırla** (`anlatim_hazirla.py`): Kaydı metinle karşılaştırır, hataları ve tekrarları keser, rapor yazar.
-- **Anlatım Stüdyosu** (`anlatim_studyosu.py`): Karaoke gibi prompter. Okudukça kelimeler beyazlar, yanlış okunanlar kırmızı olur. Kayıt bitince hem kesilmiş anlatımı hem de kesilmemiş sürümü verir. Başlangıç cümlesi seçilebilir.
+- **Prompter Recorder** (`anlatim_studyosu.py`, `Prompter Recorder.bat`): Karaoke gibi prompter. Okudukça kelimeler beyazlar, yanlış okunanlar kırmızı olur. Kayıt bitince hem kesilmiş anlatımı hem de kesilmemiş sürümü verir. Başlangıç cümlesi seçilebilir.
 
 Ayrıntılı kullanım: [OKUBENI.txt](OKUBENI.txt)
 

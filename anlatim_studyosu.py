@@ -1,5 +1,5 @@
 """
-Anlatim Studyosu - metni ekranda karaoke gibi gosterip anlatim kaydi alir.
+Prompter Recorder (eski adi Anlatim Studyosu) - metni ekranda karaoke gibi gosterip anlatim kaydi alir.
 
 - Metni yukle, "Kaydi Baslat"a bas, oku. Okudukca kelimeler beyaza doner; yanlis okunan
   kelime kirmizi olur. Durup cumlenin basindan tekrar oku: son okuma tutulur.
@@ -58,6 +58,8 @@ DEBUG = bool(os.environ.get("STUDYO_DEBUG"))   # canli takip surelerini konsola 
 
 AYAR_DOSYASI = Path(os.environ.get("STUDYO_AYAR") or HERE / "studyo_ayar.json")
 WEB = HERE / "web" / "studyo.html"
+# pencere/gorev cubugu ikonu (Edge --app penceresi sayfanin favicon'unu kullanir)
+IKONLAR = {"/favicon.ico": ("favicon.ico", "image/x-icon"), "/ikon.svg": ("ikon.svg", "image/svg+xml")}
 PROMPT = "Ee, şey, yani... Bu, bu cümleyi tekrar okuyorum."
 DOSYA_ADI = dict(ham="1 ham kayıt.wav", tam="2 temiz (kesilmemiş)", kes="3 anlatım (kesilmiş)",
                  rapor="rapor.txt", metin="metin.txt")
@@ -713,7 +715,7 @@ class Motor:
         self._adim("Rapor yazılıyor")
         rp = klasor / DOSYA_ADI["rapor"]
         ozet = rapor.yaz(rp, dict(
-            baslik="ANLATIM STÜDYOSU - RAPOR", kayit=DOSYA_ADI["ham"],
+            baslik="PROMPTER RECORDER - RAPOR", kayit=DOSYA_ADI["ham"],
             metin=metin_ad if metin else None, cikti_wav=kes_wav.name, cikti_m4a=kes_m4a.name,
             ek_cikti=[f"{tam_wav.name} / .m4a  (kesilmemiş: hiçbir şey çıkarılmadı)"],
             uyarilar=uyarilar, sure_kayit=dur, sure_anlatim=sure_anlatim,
@@ -932,6 +934,9 @@ class Istek(BaseHTTPRequestHandler):
         try:
             if u.path == "/":
                 self._gonder(WEB.read_bytes(), "text/html; charset=utf-8")
+            elif u.path in IKONLAR:
+                ad, tip = IKONLAR[u.path]
+                self._gonder((WEB.parent / ad).read_bytes(), tip)
             elif u.path == "/api/ping":
                 self._json(dict(uygulama="anlatim-studyosu"))
             elif u.path == "/api/baslangic":
@@ -1051,11 +1056,11 @@ def main():
         srv = Sunucu(("127.0.0.1", PORT), Istek)
     except OSError:
         # zaten acik: sadece pencereyi ac
-        log("Anlatim Studyosu zaten calisiyor, pencere aciliyor.")
+        log("Prompter Recorder zaten calisiyor, pencere aciliyor.")
         if not os.environ.get("STUDYO_PENCERESIZ"):
             pencere_ac(url)
         return
-    log("Anlatim Studyosu baslatiliyor...")
+    log("Prompter Recorder baslatiliyor...")
     M = Motor()
     log(f"hazir: {url}  (bu pencereyi kapatma; uygulama penceresi kapaninca kendiligiden kapanir)")
     if not os.environ.get("STUDYO_PENCERESIZ"):
