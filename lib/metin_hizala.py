@@ -170,6 +170,13 @@ SUB_FAR = 1.6
 # sondaki okunmayan kisim da ceza almaz). Tek bir fazla kelimeden (INS) pahali olsun ki
 # kaydin basindaki konusma uzak bir cumleye eslenmesin.
 START = 2.0
+# geri sicrama (tekrar okuma) mesafesi: o anki cumle ve birkac onceki cumleye donmek eskisi gibi
+# ucuz; daha uzaga her kelime icin ek bedel. Yoksa yanlis duyulan tek kelime (or. "Onun" yerine
+# "Onu") metnin cok yukarisindaki ayni kelimeyle baslayan bir cumleye "tekrar okuma" sanilip
+# imleci paragraflarca geri atiyordu. 300 kelime geri: +13; gercekten oraya donup okunursa
+# birkac kelime sonra yine bulunur.
+GERI_SERBEST = 40      # kelime
+GERI_KELIME = 0.05     # serbest bolgenin otesinde kelime basina bedel
 
 
 def ayni(a, b):
@@ -241,6 +248,32 @@ def viterbi(script_words, jump, trans_words):
 INF = 1e15
 
 
+def _kaydir(x, L, dolgu):
+    """y[j] = x[j+L] (sondan tasan yerler dolgu)"""
+    y = np.full_like(x, dolgu)
+    if L < len(x):
+        y[:len(x) - L] = x[L:]
+    return y
+
+
+def _pencere_min(D, W, idx):
+    """her j icin D[j..j+W-1] en kucugu ve en kucuk indeksli yeri (metnin sonu INF sayilir).
+    Ikiye katlama: log2(W) adim (kayan pencere argmin'inden ~5 kat hizli)."""
+    v, a = D, idx
+    L = 1
+    while 2 * L <= W:
+        v2, a2 = _kaydir(v, L, INF), _kaydir(a, L, 0)
+        k = v2 < v                      # esitlikte soldaki (kucuk indeks) kalir
+        v, a = np.where(k, v2, v), np.where(k, a2, a)
+        L *= 2
+    r = W - L                           # kalan: [j, j+L) ile [j+r, j+r+L) ortusur
+    if r:
+        v2, a2 = _kaydir(v, r, INF), _kaydir(a, r, 0)
+        k = v2 < v
+        v, a = np.where(k, v2, v), np.where(k, a2, a)
+    return v, a
+
+
 def viterbi_adim(D, sub, filler, jump, idx):
     """Tek transkript kelimesi icin bir Viterbi adimi (canli takip de bunu kullanir).
     D: N+1 durum bedeli; sub: N+1 benzerlik bedeli (sub[0]=INF). Doner: yeni D, tip, onceki."""
@@ -252,11 +285,23 @@ def viterbi_adim(D, sub, filler, jump, idx):
     F[1:] = PM[:-1] + DEL * (idx[1:] - 1)
     Fa = np.zeros(N + 1, np.int64)
     Fa[1:] = PA[:-1]
-    Dr = D[::-1]
-    SMr = np.minimum.accumulate(Dr)
-    SAr = np.maximum.accumulate(np.where(Dr <= SMr, idx, -1))
-    SM = SMr[::-1]
-    SA = (N - SAr)[::-1]
+    # geri sicrama: j. kelimeye k >= j durumundan. k <= j + GERI_SERBEST bedelsiz (kayan pencere
+    # en kucugu), daha uzaktan kelime basina GERI_KELIME (sonek en kucugu)
+    S = GERI_SERBEST
+    A, Aa = _pencere_min(D, S + 1, idx)
+    Hr = (D + GERI_KELIME * idx)[::-1]
+    HMr = np.minimum.accumulate(Hr)
+    HAr = np.maximum.accumulate(np.where(Hr <= HMr, idx, -1))
+    HM = HMr[::-1]
+    HA = (N - HAr)[::-1]
+    m = idx + S + 1
+    ok = m <= N
+    far = np.full(N + 1, INF)
+    far[ok] = HM[m[ok]] - GERI_KELIME * (idx[ok] + S)
+    fa = np.zeros(N + 1, np.int64)
+    fa[ok] = HA[m[ok]]
+    SM = np.minimum(A, far)
+    SA = np.where(A <= far, Aa, fa)
     B = np.full(N + 1, INF)
     B[1:] = SM[1:] + jump
     I = D + (INS_FILLER if filler else INS)
