@@ -1,7 +1,8 @@
 SES TEMIZLEYICI
 ===============
 
-Konusma kayitlarini yapay zeka ile temizler. Internet gerekmez, her sey bu bilgisayarda calisir.
+Konusma kayitlarini temizler (Prompter Recorder ile ayni ses islemi). Internet gerekmez, her sey
+bu bilgisayarda calisir.
 
 NASIL KULLANILIR
 - Ses dosyasini (m4a, mp3, wav, ogg...) masaustundeki "Sesi Temizle" kisayolunun
@@ -12,23 +13,31 @@ NASIL KULLANILIR
 
 CIKTILAR (orijinal dosyanin yanina kaydedilir, orijinale dokunulmaz)
 Islem baslamadan once pencerede hangi surumun uretilecegi sorulur:
-  1) Temiz  -> <ad>_temiz.m4a  : Hibrit. Konusmanin govdesi senin gercek sesin, eksik tizleri
-                                 yapay zeka tamamlar. Daha dogal, robotiklik en az.
-                                 Sadece Enter'a basarsan bu secilir.
-  2) Tam AI -> <ad>_tam_ai.m4a : Sesin tamamen yapay zeka ile yeniden olusturulmus hali. Daha
-                                 "studyo" ama dikkatli dinleyince hafif robotik gelebilir.
-  3) Ikisi
-Birden fazla dosya biraktiysan secim hepsi icin gecerli olur. Ses seviyesi orijinalle ayni tutulur.
+  1) Klasik  -> <ad>_temiz_klasik.m4a : yapay zekasiz. Senin sesin oldugu gibi: 75 Hz alti kesilir
+                                        (ugultu), hafif kompresor (2.5:1, yuksek yerlerde ~3-4 dB).
+                                        Yapay zeka beklemedigi icin cok hizli. Sadece Enter'a
+                                        basarsan bu secilir.
+  2) Yapay zekali -> <ad>_temiz_ai.m4a : ayni zincir; 4.5 kHz ustunu yapay zeka yeniden uretir ve
+                                        alt bolgeyi kendi ton dengesine esler (bas ~+5 dB artar).
+  3) Karsilastirma -> 1 ve 2'nin ikisi de.
+  4) Tam AI  -> <ad>_tam_ai.m4a       : sesin tamamen yapay zeka ile yeniden olusturulmus hali.
+1-3: seviye -14 LUFS (YouTube), tepe en fazla -1 dBTP (4x ornekli sinirlayici). 4: seviye
+orijinalle ayni. Birden fazla dosya biraktiysan secim hepsi icin gecerli olur.
+Mikrofon artik ~20 kHz'e kadar kaydediyor; 2026-12-09'da ikisi karsilastirilip klasik secildi.
 
 SURE (olculmus)
-- Ekran karti (NVIDIA RTX 4060) ile: 20 dakikalik kayit yaklasik 10 dakika, 2 dakikalik ~1 dakika.
+- Klasik: birkac saniye (3 dakikalik kayit ~10 sn).
+- Yapay zekali / Tam AI, ekran karti (NVIDIA RTX 4060) ile: 20 dakikalik kayit yaklasik 10 dakika,
+  2 dakikalik ~1 dakika.
   Ekran karti bulunamazsa islemciye gecer, o zaman cok daha yavas (20 dk icin ~1 sa 45 dk).
 - Daha hizli istersen ses_temizle.py icinde NFE satirindaki 128'i 64 yap
   (20 dakika ~7 dakikaya iner, kalite biraz dusebilir).
 
 AYARLAR (ses_temizle.py dosyasinin basinda)
-- CIKTI  : bos (varsayilan) = her seferinde sor. "hibrit", "ai" ya da "ikisi" yazarsan
-           soru sorulmaz, hep o uretilir.
+- CIKTI  : bos (varsayilan) = her seferinde sor. "karsilastir", "klasik", "hibrit" ya da "ai"
+           yazarsan soru sorulmaz, hep o uretilir.
+- Klasik zincirin ayarlari (high-pass, kompresor, -14 LUFS / -1 dBTP) lib/klasik.py basinda;
+  Prompter Recorder da ayni dosyayi kullanir.
 - TAU    : dusuk = orijinale daha sadik, yuksek = daha "yaratici"
 - CROSSOVER_HZ : hibritte bu frekansin altinda senin sesin kullanilir (varsayilan 4500)
 - TIZ_SINIRI_DB : 0.0. Yapay zekanin tizleri (s/ş/ç) her an, gercek kaydin ayni bantdaki
@@ -183,23 +192,31 @@ TEKRAR OKURKEN
 - Kisa da olsa dur, sonra cumlenin basina don. Hic durmadan tekrar edersen (or. "bu bu kitap")
   kesilmeyebilir; raporda gorunur.
 - Cumleye baslayip vazgecip bastan okumak (yarim baslangic) da otomatik kesilir.
+- Tekrar okumak icin o anki cumlenin ya da bir iki onceki cumlenin basina don (hemen bulunur).
+  Daha yukaridan tekrar okumaya baslarsan takip seni o cumlenin icinde bulur: ~70 kelime
+  yukarisi 3. kelimede, ~200 kelime yukarisi ~11. kelimede (olculdu).
+  Yanlis duyulan tek bir kelime (or. "Onun" yerine "Onu") imleci artik paragraflarca yukari atmaz.
 
 CIKTILAR  (Belgeler\Anlatım Kayıtları\<tarih saat> <metin adi>\ klasorune)
 - 1 ham kayıt.wav                : mikrofondan gelen ses, oldugu gibi. Kayit sirasinda saniyede bir
                                    diske yazilir; program cokse bile kayit kaybolmaz.
-- 2 temiz (kesilmemiş).wav / .m4a: Sesi Temizle'nin "Temiz" ciktisiyla ayni ses (ayni model,
-                                   ayni ayarlar). HICBIR YER KESILMEDI. Otomatik kesim yanlis
-                                   olursa buradan al.
-- 3 anlatım (kesilmiş).wav / .m4a: ayni temiz ses; tekrar okunan kisimlar ve yarim baslangiclar
-                                   kesildi, 1.2 sn'den uzun duraklamalar 0.8 sn'ye indi.
-                                   Video programina bunu koy.
+- 2 temiz (kesilmemiş).wav / .m4a: Sesi Temizle'nin "Klasik" ciktisiyla ayni ses.
+                                   HICBIR YER KESILMEDI. Otomatik kesim yanlis olursa buradan al.
+- 3 anlatım (kesilmiş).wav / .m4a: ayni ses; tekrar okunan kisimlar ve yarim baslangiclar
+                                   kesildi, duraklamalar kisaldi (asagida). Video programina bunu koy.
+  SES_SURUMU = "ikisi" yapilirsa karsilastirma icin 2 ve 3'un ikiser surumu cikar
+  (" - klasik" / " - yapay zekâ"; kesimler birebir ayni, tek fark yapay zeka).
 - rapor.txt                      : yeniden okunacaklar, kontrol edilecekler, neyin neden kesildigi
                                    (zamanlariyla), kisaltilan duraklamalar.
 - metin.txt                      : okudugun metnin kopyasi. (_kelimeler.json: aracin ic verisi)
-Ses Sesi Temizle ile birebir ayni islenir: ses seviyesi orijinal kayitla ayni, sinirlayici / EQ /
-kompresor yok, m4a AAC 192k, kanal sayisi kayitla ayni (ayni kayitta karsilastirildi: fark -60 dB,
-yani duyulmaz). Iki dosyanin seviyesi de ayni. YouTube seviyesi (-14 LUFS) istersen video
-programinda ayarla ya da asagidaki YOUTUBE_SEVIYESI ayarini ac.
+Ses Sesi Temizle ile ayni islenir (lib/klasik.py): 75 Hz high-pass (18 dB/oktav, bas yukseltme
+yok), hafif kompresor (2.5:1, yuksek yerlerde ~3-4 dB), her dosya ayri ayri -14 LUFS'a getirilir,
+gercek tepe en fazla -1 dBTP (4x ornekli sinirlayici). 24 bit WAV 44.1 kHz + AAC 256k m4a.
+DURAKLAMALAR (kesilmis surumde): cumle sonundaki duraklama en fazla 0.45 sn, virgul ve diger kisa
+duraklamalar en fazla 0.25 sn kalir; konusmanin iki yaninda en az ~0.12 sn pay birakilir, kesim
+duraklamanin ortasindan yapilir. Nefes konusma sayilmaz (duraklamaya dahildir); duraklamada kalan
+nefes sesi -12 dB kisilir. Cumle sonunu metindeki noktalamadan bilir (metin yoksa hepsi 0.45 sn).
+Tekrar kesimlerinin birlesme yerlerine dokunulmaz (kesim noktasi secimi eskisi gibi).
 MIKROFON AYARI (Havit GK61): Windows'un ses isleme efektleri (laptoptaki intelliGo) kaydi 7.5 kHz'de
 kesiyordu, ses bogulup temizlikte s/ş/ç cizirdiyordu. Kapatilinca kayit ~20 kHz'e cikti (olculdu):
   - Ayarlar > Sistem > Ses > USB Microphone > Audio enhancements (Ses gelistirmeleri): Off
@@ -208,8 +225,8 @@ Bir Windows guncellemesi bunlari geri acarsa rapor "8 kHz ustu yok" diye uyarir.
 Bu ayarla mikrofon daha yuksek kaydeder: giris seviyesi 100'de kirpiyordu, ~75 yeterli.
 
 SURE (olculmus, RTX 4060)
-- Isleme kabaca kayit suresinin 0.8 kati: 34 sn'lik kayit ~27 sn, 53 sn'lik ~40-45 sn.
-  10 dk'lik kayit ~8 dk (tahmin).
+- Klasik (varsayilan): isleme kayit suresinin ~0.1 kati, 3 dk'lik kayit ~17 sn (olculdu).
+  Yapay zekali surum de istenirse ("ai" / "ikisi") kabaca 0.6-0.8 kati.
 - Whisper (large-v3 + turbo, ekran kartinda ~5.5 GB; 8 GB kartta yetiyor) canli takip icin acik
   durur. Ayni anda ekran kartini cok kullanan bir sey (oyun vb.) acarsan takip yavaslayabilir.
   Isleme sirasinda kapanir, sonra yeniden yuklenir.
@@ -224,10 +241,10 @@ SINIRLAR
 - Ayni anda tek kopya calisir; kisayola tekrar basarsan acik olanin penceresi gelir.
 
 AYARLAR (anlatim_studyosu.py basinda)
-- YOUTUBE_SEVIYESI : False (Sesi Temizle gibi). True: -14 LUFS / tepe -1 dBTP, sinirlayici ile.
-- HEDEF_LUFS / TEPE_DBTP : -14 / -1 (sadece YOUTUBE_SEVIYESI = True iken)
-- DURAKLAMA_KISALT / DURAKLAMA_MAX / DURAKLAMA_HEDEF : True / 1.2 / 0.8
-- SES_ZINCIRI : False. True yaparsan (YOUTUBE_SEVIYESI ile) Anlatim Hazirla'daki EQ/kompresor de uygulanir.
+- SES_SURUMU : "klasik" (varsayilan; yapay zeka hic calismaz), "ai" ya da "ikisi" (karsilastirma).
+- DURAKLAMA_KISALT / DURAKLAMA_CUMLE / DURAKLAMA_KISA : True / 0.45 / 0.25 sn
+- NEFES_DB : -12 (duraklamalardaki nefes sesi; 0 = dokunma)
+- Seviye ve zincir ayarlari (-14 LUFS, -1 dBTP, high-pass, kompresor): lib/klasik.py
 - KAYIT_KOK : kayitlarin gidecegi klasor.
 - ARA_MODEL : "whisper-large-v3-turbo". Kelimeleri hizlica beyaz yapan model. "" yaparsan ya da
   model klasoru yoksa bunu da large-v3 yapar (~0.3-0.4 sn daha gec). Kirmizi kararini etkilemez.

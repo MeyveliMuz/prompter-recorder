@@ -37,16 +37,17 @@ from metin_hizala import norm_token
 # ---- Ayarlar -------------------------------------------------------------
 PORT = 47321
 KAYIT_KOK = Path(os.environ.get("STUDYO_KAYIT_KOK") or Path.home() / "Documents" / "Anlatım Kayıtları")
-# Ses: varsayilan olarak Sesi Temizle ile birebir ayni (ayni model ve ayarlar, ses seviyesi
-# orijinal kayitla ayni, sinirlayici yok, AAC 192k). True: YouTube seviyesi (-14 LUFS, tepe -1 dBTP,
-# 4x ornekli sinirlayici; kayit kisiksa sesi yukseltir).
-YOUTUBE_SEVIYESI = False
-HEDEF_LUFS = -14.0          # YOUTUBE_SEVIYESI = True ise
-TEPE_DBTP = -1.0
-SES_ZINCIRI = False         # True: Anlatim Hazirla'daki EQ/kompresor zinciri (YOUTUBE_SEVIYESI ile)
-DURAKLAMA_KISALT = True     # kesilmis surumde uzun duraklamalari kisalt
-DURAKLAMA_MAX = 1.2         # sn: bundan uzun sessizlikler...
-DURAKLAMA_HEDEF = 0.8       # sn: ...bu uzunluga indirilir
+# Ses (Sesi Temizle ile ayni islem, lib/klasik.py): "klasik" = yapay zekasiz (high-pass 75 Hz +
+# hafif kompresor; 2026-12-09 karsilastirmasinda secildi), "ai" = Sesi Temizle hibriti (yapay zeka
+# 4.5 kHz ustunu yeniden uretir) + ayni zincir, "ikisi" = karsilastirma icin ikisi de (dosya adinin
+# sonunda " - klasik" / " - yapay zekâ"). Seviye her surumde YouTube: -14 LUFS, tepe en fazla
+# -1 dBTP, 24 bit WAV 44.1 kHz + AAC m4a.
+SES_SURUMU = os.environ.get("STUDYO_SES", "klasik")
+SURUM_EKI = {"klasik": " - klasik", "ai": " - yapay zekâ"}
+DURAKLAMA_KISALT = True     # kesilmis surumde duraklamalari kisalt
+DURAKLAMA_CUMLE = 0.45      # sn: cumle sonundaki duraklama en fazla bu kadar kalir
+DURAKLAMA_KISA = 0.25       # sn: virgul ve diger kisa duraklamalar en fazla bu kadar kalir
+NEFES_DB = -12.0            # kesilmis surumde duraklamalardaki nefes sesleri bu kadar kisilir (0 = dokunma)
 IFADE_SONU = 0.25           # sn: bu kadar sessizlik olunca ifade bitti sayilir (canli takip)
 IFADE_EN_UZUN = 15.0        # sn: duraklamadan okunan cok uzun kisim en uzun sessiz araliktan bolunur
 ARA_PENCERE = 3.0           # sn: uzun ifadede ara (hizli) dinleme sadece son bu kadar sesi dinler
@@ -425,6 +426,8 @@ class Motor:
                     if oturum == self.oturum:
                         h.ekle(w)
                         self._yayinla(h.durum())
+                        if DEBUG:
+                            log(f"[kesin] {t0:.1f}-{t1:.1f}: {' '.join(x[2].strip() for x in w)}")
                     continue
                 ib = self.ifade_bas
                 if not self.kayitta or ib is None or not self.asr_q.empty():
@@ -462,6 +465,7 @@ class Motor:
                     if self.ifade_bas == ib and oturum == self.oturum and self.asr_q.empty():
                         self._yayinla(self.hiz.durum(w, kararli=max(0, kararli)))
                     if DEBUG:
+                        log(f"[ara] {simdi:.2f}: {' '.join(x[2] for x in w)}")
                         log(f"[zaman] ara {ib:.1f}-{simdi:.1f}{' (pencere)' if pencere else ''}: whisper "
                             f"{z1 - z0:.2f} sn, hizalama {time.time() - z1:.2f} sn, {len(w)} kelime, "
                             f"kararli {kararli}")
@@ -572,6 +576,7 @@ class Motor:
         import soundfile as sf
         import anlatim_hazirla as ah
         import ses_temizle as st
+        import klasik
         import kurgu
         import mastering
         import metin_hizala
@@ -599,8 +604,8 @@ class Motor:
             else:
                 uyarilar.append("Kayıtta 8 kHz üstü yok (ses biraz boğuk). Genelde Windows'un ses işlemesi "
                                 "yapar: Ayarlar > Ses > mikrofon > Ses geliştirmeleri: Kapalı; intelliGo "
-                                "Neptune'da \"Original Sound Recording\" işaretli olsun. Yapay zekâ temizliği "
-                                "tizleri bir ölçüde tamamlar.")
+                                "Neptune'da \"Original Sound Recording\" işaretli olsun."
+                                + (" Yapay zekâlı sürüm tizleri bir ölçüde tamamlar." if SES_SURUMU != "klasik" else ""))
 
         # 1) yaziya dok + metinle karsilastir
         analiz = None
@@ -633,50 +638,62 @@ class Motor:
         self.whisper_durum = "işlem sırasında kapalı"
         gc.collect()
 
-        # 2) yapay zeka temizligi (Sesi Temizle ile ayni, hibrit)
-        import torch
-        st.DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
-        self._adim("Yapay zekâ temizliği")
-        tahmin = dur * st.HIZ.get((st.DEVICE, st.NFE), 0.5) + 10
-        t0 = time.time()
-        bitti = threading.Event()
+        surumler = {"klasik": ["klasik"], "ai": ["ai"]}.get(SES_SURUMU, ["klasik", "ai"])
 
-        def sayac():
-            while not bitti.wait(0.5):
-                I["yuzde"] = min(0.97, (time.time() - t0) / tahmin)
-        threading.Thread(target=sayac, daemon=True).start()
-        try:
-            model = st.load_model()
-            torch.manual_seed(0)
-            with torch.inference_mode():
-                ai, ai_sr = st.run_ai(model, mono, sr, chunk_s=12.0 if st.DEVICE == "cuda" else 30.0)
-        finally:
-            bitti.set()
-        from hybrid import hybrid
-        y, ysr, _ = hybrid(mono, sr, ai.astype(np.float64), ai_sr, fc=st.CROSSOVER_HZ,
-                          tiz_pay_db=st.TIZ_SINIRI_DB)
-        st._MODEL = None
-        del model
-        gc.collect()
-        if st.DEVICE == "cuda":
-            torch.cuda.empty_cache()
+        def dosya(temel, v):
+            return temel + ("" if len(surumler) == 1 else SURUM_EKI[v])
 
-        # 3) kesilmemis temiz surum
+        # 2) yapay zeka temizligi (sadece "ai" surumu icin; Sesi Temizle'deki hibrit)
+        islenmemis = {"klasik": (mono, sr)}
+        if "ai" in surumler:
+            import torch
+            st.DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
+            self._adim("Yapay zekâ temizliği")
+            tahmin = dur * st.HIZ.get((st.DEVICE, st.NFE), 0.5) + 10
+            t0 = time.time()
+            bitti = threading.Event()
+
+            def sayac():
+                while not bitti.wait(0.5):
+                    I["yuzde"] = min(0.97, (time.time() - t0) / tahmin)
+            threading.Thread(target=sayac, daemon=True).start()
+            try:
+                model = st.load_model()
+                torch.manual_seed(0)
+                with torch.inference_mode():
+                    ai, ai_sr = st.run_ai(model, mono, sr, chunk_s=12.0 if st.DEVICE == "cuda" else 30.0)
+            finally:
+                bitti.set()
+            from hybrid import hybrid
+            y, ysr, _ = hybrid(mono, sr, ai.astype(np.float64), ai_sr, fc=st.CROSSOVER_HZ,
+                              tiz_pay_db=st.TIZ_SINIRI_DB)
+            islenmemis["ai"] = (y, ysr)
+            st._MODEL = None
+            del model
+            gc.collect()
+            if st.DEVICE == "cuda":
+                torch.cuda.empty_cache()
+
+        # 3) ses zinciri (high-pass + kompresor) ve kesilmemis surum(ler), -14 LUFS
         self._adim("Temiz (kesilmemiş) sürüm kaydediliyor")
-        tam_wav = klasor / (DOSYA_ADI["tam"] + ".wav")
-        tam_m4a = klasor / (DOSYA_ADI["tam"] + ".m4a")
         ch = x.shape[1]
-        if YOUTUBE_SEVIYESI:
-            z1, _ = mastering.master(y, ysr, self.ff, HEDEF_LUFS, TEPE_DBTP, log=log, zincir=SES_ZINCIRI)
-            mastering.write_outputs(z1, 1, tam_wav, tam_m4a, self.ff, TEPE_DBTP)
-        else:
-            # Sesi Temizle'nin yaptigi: seviye orijinal kayitla ayni, tepe en fazla -1 dBFS
-            g = sesi_temizle_kazanci(y, ysr, ch, st.loudness(ham, self.ff), self.ff)
-            sesi_temizle_gibi_yaz(y * g, ysr, ch, tam_wav, tam_m4a, self.ff)
+        islenmis, cikti = {}, {}
+        for v in surumler:
+            z, zsr = islenmemis[v]
+            z, kb = klasik.isle(z, zsr)
+            islenmis[v] = (z, zsr, kb)
+            u, o = klasik.seviyele(z, zsr, self.ff, ch, log=log)
+            tw_, tm_ = (klasor / (dosya(DOSYA_ADI["tam"], v) + e) for e in (".wav", ".m4a"))
+            mastering.write_outputs(u, ch, tw_, tm_, self.ff, klasik.TEPE_DBTP, sr=klasik.CIKIS_SR)
+            cikti[v] = dict(tam_wav=tw_, tam_m4a=tm_, bilgi=kb)
 
-        # 4) kurgu: tekrar okunan kisimlar + uzun duraklamalar
+        # 4) kurgu: tekrar okunan kisimlar + duraklamalar. Kesim yerleri eskisi gibi (yapay zekali
+        # surum varsa onun, yoksa high-pass'li kaydin seviyesinden); butun surumlerde ayni.
         self._adim("Kesimler ve duraklamalar")
-        en = kurgu.Enerji(y, ysr)
+        if "ai" in islenmemis:
+            en = kurgu.Enerji(*islenmemis["ai"])
+        else:
+            en = kurgu.Enerji(klasik.high_pass(mono, sr), sr)
         tw = analiz["words"] if analiz else None
         if analiz:
             pieces = [dict(start=tw[a]["start"], end=tw[b]["end"],
@@ -687,29 +704,39 @@ class Motor:
             s0, s1 = en.speech_bounds()
             pieces = [dict(start=s0, end=s1, prev_end=None, next_start=None)]
         keep, sikisik = kurgu.kurgu_listesi(pieces, en)
-        kisaltilan = []
+        kisaltilan, nefes = [], []
         if DURAKLAMA_KISALT:
-            keep, runs = kurgu.duraklama_kisalt(keep, en, DURAKLAMA_MAX, DURAKLAMA_HEDEF)
-            kisaltilan = [(s, e, DURAKLAMA_HEDEF) for s, e in runs]
-        y2, zaman = kurgu.birlestir(y, ysr, keep)
+            keep, kisaltilan, nefes = kurgu.duraklama_kurali(
+                keep, en, kurgu.gecis_listesi(analiz) if analiz else None, DURAKLAMA_CUMLE, DURAKLAMA_KISA)
 
-        # 5) kesilmis anlatim
+        # 5) kesilmis anlatim(lar)
         self._adim("Kesilmiş anlatım kaydediliyor")
-        kes_wav = klasor / (DOSYA_ADI["kes"] + ".wav")
-        kes_m4a = klasor / (DOSYA_ADI["kes"] + ".m4a")
-        if YOUTUBE_SEVIYESI:
-            z2, o2 = mastering.master(y2, ysr, self.ff, HEDEF_LUFS, TEPE_DBTP, log=log, zincir=SES_ZINCIRI)
-            o2_m4a = mastering.write_outputs(z2, 1, kes_wav, kes_m4a, self.ff, TEPE_DBTP)
-            sure_anlatim = len(z2) / mastering.OUT_SR
-            seviye_notu = "(YouTube hedefi: -14 LUFS, en fazla -1 dBTP)"
-        else:
-            # kesilmemis surumle ayni kazanc: iki dosyanin seviyesi ayni olur
-            sesi_temizle_gibi_yaz(y2 * g, ysr, ch, kes_wav, kes_m4a, self.ff)
-            i, tp, _ = mastering.measure(kes_wav, self.ff)
-            o2 = dict(lufs=i, tp=tp)
-            o2_m4a = mastering.measure(kes_m4a, self.ff)[:2]
-            sure_anlatim = len(y2) / ysr
-            seviye_notu = "(Sesi Temizle gibi: seviye orijinal kayıtla aynı)"
+        zaman = None
+        for v in surumler:
+            z, zsr, _ = islenmis[v]
+            z = z * kurgu.kazanc_zarfi(len(z), zsr, nefes, NEFES_DB)
+            z2, zm = kurgu.birlestir(z, zsr, keep)
+            zaman = zaman or zm
+            u2, o2 = klasik.seviyele(z2, zsr, self.ff, ch, log=log)
+            kw, km = (klasor / (dosya(DOSYA_ADI["kes"], v) + e) for e in (".wav", ".m4a"))
+            om = mastering.write_outputs(u2, ch, kw, km, self.ff, klasik.TEPE_DBTP, sr=klasik.CIKIS_SR)
+            cikti[v].update(kes_wav=kw, kes_m4a=km, olcum=o2, olcum_m4a=om,
+                            sure=len(u2) / klasik.CIKIS_SR)
+        ana = cikti[surumler[0]]
+        kes_wav, kes_m4a, o2, o2_m4a = ana["kes_wav"], ana["kes_m4a"], ana["olcum"], ana["olcum_m4a"]
+        sure_anlatim = ana["sure"]
+        seviye_notu = f"(YouTube hedefi: {klasik.HEDEF_LUFS:g} LUFS, en fazla {klasik.TEPE_DBTP:g} dBTP)"
+        ek = []
+        for v in surumler[1:]:
+            c = cikti[v]
+            ek.append(f"{c['kes_wav'].name} / .m4a  (karşılaştırma için yapay zekâlı sürüm: "
+                      f"{c['olcum']['lufs']:.1f} LUFS / tepe {c['olcum']['tp']:.1f} dBTP)")
+        for v in surumler:
+            ek.append(f"{cikti[v]['tam_wav'].name} / .m4a  (kesilmemiş: hiçbir şey çıkarılmadı)")
+        ses_notu = "Ses: " + (klasik.aciklama(ana["bilgi"]) if surumler[0] == "klasik" else
+                              "yapay zekâ 4.5 kHz üstünü yeniden üretir; " + klasik.aciklama(ana["bilgi"]))
+        if len(surumler) > 1:
+            ses_notu += ". Yapay zekâlı sürüm de aynı zincirden geçti; tek fark 4.5 kHz üstü ve ton eşlemesi."
 
         # 6) rapor
         self._adim("Rapor yazılıyor")
@@ -717,10 +744,10 @@ class Motor:
         ozet = rapor.yaz(rp, dict(
             baslik="PROMPTER RECORDER - RAPOR", kayit=DOSYA_ADI["ham"],
             metin=metin_ad if metin else None, cikti_wav=kes_wav.name, cikti_m4a=kes_m4a.name,
-            ek_cikti=[f"{tam_wav.name} / .m4a  (kesilmemiş: hiçbir şey çıkarılmadı)"],
-            uyarilar=uyarilar, sure_kayit=dur, sure_anlatim=sure_anlatim,
+            ek_cikti=ek, uyarilar=uyarilar + [f"Bilgi: {ses_notu}"], sure_kayit=dur, sure_anlatim=sure_anlatim,
             analiz=analiz, zaman=zaman, sikisik=sikisik, kisaltilan=kisaltilan, olcum=o2,
-            olcum_m4a=o2_m4a, seviye_notu=seviye_notu,
+            olcum_m4a=o2_m4a, seviye_notu=seviye_notu, nefes=len(nefes),
+            duraklama_notu=f"cümle sonu en fazla {DURAKLAMA_CUMLE:g} sn, diğerleri {DURAKLAMA_KISA:g} sn",
             zaman_notu=('Zamanlar dakika:saniye. "Anlatım" = 3 anlatım (kesilmiş) dosyasındaki yer, '
                         '"kayıt" = 1 ham kayıt ve 2 temiz (kesilmemiş) dosyalarındaki yer.')))
         oku = [f"{s['n']}. {s['text']}" for s in analiz["sentences"]
@@ -736,7 +763,7 @@ class Motor:
                 sonraki = 0
             self.bas_cumle = sonraki
             self.ayar_kaydet(bas_cumle=sonraki)
-        I.update(bitti=True, rapor=str(rp), ozet=ozet, uyarilar=uyarilar, yuzde=1.0, oku=oku,
+        I.update(bitti=True, rapor=str(rp), ozet=ozet, uyarilar=uyarilar, yuzde=1.0, oku=oku, surumler=surumler,
                  sonraki=None if sonraki is None else sonraki + 1,
                  sure_anlatim=sure_anlatim, gecen=time.time() - I["basla"])
         log(f"bitti: {klasor} ({time.time() - I['basla']:.0f} sn)")
@@ -762,7 +789,7 @@ class Motor:
             gecen = time.time() - I["basla"]
             out["islem"] = {k: I.get(k) for k in ("adim", "adimlar", "yuzde", "bitti", "hata",
                                                    "klasor", "rapor", "ozet", "sure", "uyarilar",
-                                                   "sure_anlatim", "oku", "sonraki")}
+                                                   "sure_anlatim", "oku", "sonraki", "surumler")}
             out["islem"]["gecen"] = round(I.get("gecen") or gecen)
         with self.kilit:
             if self.ekran and self.ekran["v"] != v:
@@ -816,41 +843,6 @@ def ara_birlestir(onceki, pencere, anahtar=2):
             if all(ayni(P[i + k], A[k]) for k in range(anahtar)):
                 return list(onceki[:i]) + list(pencere[atla:])
     return None
-
-
-def sesi_temizle_kazanci(y, sr, channels, hedef_lufs, ff):
-    """ses_temizle.write_m4a ile ayni hesap: seviye hedef_lufs (orijinal kaydin seviyesi) olur,
-    tepe -1 dBFS'yi gecerse kazanc o kadar azaltilir. Sinirlayici yok."""
-    import tempfile
-    import soundfile as sf
-    import ses_temizle as st
-    if hedef_lufs is None:
-        return 1.0
-    data = np.repeat(np.asarray(y)[:, None], channels, axis=1).astype(np.float32)
-    tmp = Path(tempfile.mkdtemp()) / "o.wav"
-    sf.write(tmp, data, sr, subtype="FLOAT")
-    simdi = st.loudness(tmp, ff)
-    tmp.unlink()
-    if simdi is None:
-        return 1.0
-    g = 10 ** ((hedef_lufs - simdi) / 20)
-    tepe = float(np.abs(data).max()) * g
-    if tepe > 10 ** (-1 / 20):
-        g *= 10 ** (-1 / 20) / tepe
-    return g
-
-
-def sesi_temizle_gibi_yaz(z, sr, channels, wav, m4a, ff):
-    """24 bit WAV + Sesi Temizle'deki gibi AAC 192k m4a (ayni kanal sayisi, ayni ornekleme)."""
-    import tempfile
-    import soundfile as sf
-    data = np.repeat(np.asarray(z)[:, None], channels, axis=1).astype(np.float32)
-    sf.write(wav, data, sr, subtype="PCM_24")
-    tmp = Path(tempfile.mkdtemp()) / "o.wav"
-    sf.write(tmp, data, sr, subtype="FLOAT")
-    subprocess.run([ff, "-hide_banner", "-loglevel", "error", "-y", "-i", str(tmp),
-                    "-c:a", "aac", "-b:a", "192k", str(m4a)], check=True, creationflags=0x08000000)
-    tmp.unlink()
 
 
 _W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"

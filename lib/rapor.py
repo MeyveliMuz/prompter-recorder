@@ -95,7 +95,10 @@ def yaz(path, d):
         w(f"  Yeniden okunacak    : {len(oku)} cümle")
         w(f"  Dinleyip kontrol et : {len(kontrol)} cümle")
         w(f"  Otomatik kesilen    : {len(kesilen)} yer (tekrar okunan kısımlar)")
-    w(f"  Kısaltılan duraklama: {len(d['kisaltilan'])}")
+    w(f"  Kısaltılan duraklama: {len(d['kisaltilan'])}"
+      + (f" ({d['duraklama_notu']})" if d.get("duraklama_notu") else ""))
+    if d.get("nefes"):
+        w(f"  Kısılan nefes sesi  : {d['nefes']} (duraklamalarda, -12 dB)")
     o, om = d["olcum"], d["olcum_m4a"]
     w(f"  Ses seviyesi        : WAV {o['lufs']:.1f} LUFS / tepe {o['tp']:.1f} dBTP, "
       f"m4a {om[0]:.1f} LUFS / tepe {om[1]:.1f} dBTP  "
@@ -158,12 +161,13 @@ def yaz(path, d):
               + ", ".join(f"anlatım {zt(T(t))}" for t in d["sikisik"]))
         w("")
         w("")
-    w(("4" if A else "1") + ") KISALTILAN UZUN DURAKLAMALAR")
+    w(("4" if A else "1") + ") KISALTILAN DURAKLAMALAR"
+      + (f" ({d['duraklama_notu']})" if d.get("duraklama_notu") else ""))
     w("-" * 60)
     if not d["kisaltilan"]:
         w("  Yok.")
     for s, e, hedef in d["kisaltilan"]:
-        w(f"  - Kayıt {zt(s)}: {e - s:.1f} sn → {hedef:.1f} sn  (anlatımda {zt(T(s))})")
+        w(f"  - Kayıt {zt(s)}: {e - s:.2f} sn → {hedef:.2f} sn  (anlatımda {zt(T(s))})")
     w("")
     if A and oku:
         w("")

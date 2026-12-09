@@ -67,15 +67,15 @@ def _run(ff, src, dst, af, extra=()):
                     *extra, str(dst)], check=True)
 
 
-def master(y, sr, ff, target_lufs=-14.0, ceiling_dbtp=-1.0, log=print, zincir=True):
-    """y: mono float dizi. Doner: (48 kHz float32 mono, olcum dict)
+def master(y, sr, ff, target_lufs=-14.0, ceiling_dbtp=-1.0, log=print, zincir=True, out_sr=OUT_SR):
+    """y: mono float dizi. Doner: (out_sr float32 mono, olcum dict)
     zincir=False: EQ/kapi/kompresor/de-esser yok, sadece seviye (kazanc + tepe sinirlayici)."""
     tmp = Path(tempfile.mkdtemp())
     src, pre, chained = tmp / "a.wav", tmp / "b.wav", tmp / "c.wav"
     sf.write(src, np.asarray(y, np.float32), sr, subtype="FLOAT")
     i0, _, _ = measure(src, ff)
     g0 = min(40.0, PRE_LUFS - i0)           # sessiz kayitta sonsuz kazanc olmasin
-    _run(ff, src, pre, f"volume={g0:.3f}dB,aresample={OUT_SR}:filter_size=64",
+    _run(ff, src, pre, f"volume={g0:.3f}dB,aresample={out_sr}:filter_size=64",
          ("-c:a", "pcm_f32le"))
     if zincir:
         _run(ff, pre, chained, chain_filter(), ("-c:a", "pcm_f32le"))
@@ -90,10 +90,10 @@ def master(y, sr, ff, target_lufs=-14.0, ceiling_dbtp=-1.0, log=print, zincir=Tr
     out = tmp / "d.wav"
     for k in range(6):
         gain = max(-24.0, min(36.0, gain))   # alimiter level_in siniri: 1/64 - 64
-        af = (f"aresample={OUT_SR * 4}:filter_size=64,"
+        af = (f"aresample={out_sr * 4}:filter_size=64,"
               f"alimiter=level_in={_db2lin(gain):.5f}:limit={_db2lin(limit):.5f}"
               f":attack=5:release=60:level=0:latency=1,"
-              f"aresample={OUT_SR}:filter_size=64")
+              f"aresample={out_sr}:filter_size=64")
         _run(ff, chained, out, af, ("-c:a", "pcm_f32le"))
         i2, tp2, lra2 = measure(out, ff)
         log(f"    seviye turu {k + 1}: {i2:.1f} LUFS, tepe {tp2:.1f} dBTP")
@@ -108,11 +108,14 @@ def master(y, sr, ff, target_lufs=-14.0, ceiling_dbtp=-1.0, log=print, zincir=Tr
     return z, dict(lufs=i2, tp=tp2, lra=lra2, limit_db=limit, pre_gain_db=g0)
 
 
-def write_outputs(z, channels, wav_path, m4a_path, ff, ceiling_dbtp=-1.0):
+def write_outputs(z, channels, wav_path, m4a_path, ff, ceiling_dbtp=-1.0, sr=OUT_SR):
     """24-bit WAV + AAC m4a. AAC tepeyi biraz tasirabilir; olcup gerekirse m4a'yi kisar.
-    Doner: m4a olcumu (lufs, tp)."""
+    wav_path None: sadece m4a (WAV gecici). Doner: m4a olcumu (lufs, tp)."""
     data = np.repeat(np.asarray(z)[:, None], channels, axis=1)
-    sf.write(wav_path, data, OUT_SR, subtype="PCM_24")
+    gecici = wav_path is None
+    if gecici:
+        wav_path = Path(tempfile.mkdtemp()) / "o.wav"
+    sf.write(wav_path, data, sr, subtype="PCM_24")
     att = 0.0
     for _ in range(3):
         af = ["-af", f"volume={att:.2f}dB"] if att else []
@@ -123,4 +126,6 @@ def write_outputs(z, channels, wav_path, m4a_path, ff, ceiling_dbtp=-1.0):
         if tp <= ceiling_dbtp:
             break
         att -= (tp - ceiling_dbtp) + 0.1
+    if gecici:
+        wav_path.unlink(missing_ok=True)
     return i, tp

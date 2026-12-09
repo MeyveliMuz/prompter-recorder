@@ -144,6 +144,139 @@ def duraklama_kisalt(keep, en, max_len, target):
     return out, shortened
 
 
+def _kosu(maske):
+    """True kosulari: [(i, j)] (j dahil degil)"""
+    out, i, n = [], 0, len(maske)
+    while i < n:
+        if maske[i]:
+            j = i
+            while j < n and maske[j]:
+                j += 1
+            out.append((i, j))
+            i = j
+        else:
+            i += 1
+    return out
+
+
+def duraklama_kurali(keep, en, gecisler, cumle_max=0.45, kisa_max=0.25, konusma_db=25.0,
+                     pay_min=0.08, nefes_min=0.15, kenar=0.02):
+    """Kelime gecislerindeki duraklamalari kisaltir: cumle sonunda en fazla cumle_max, digerlerinde
+    (virgul, kisa duraklama) en fazla kisa_max sn kalir. Duraklama, gecis civarinda seviyenin
+    konusma esiginin (en yuksek seviyenin konusma_db altı) altinda kaldigi en uzun araliktir:
+    nefes ve oda sesi duraklamaya dahildir (konusma sayilmaz). Ortasindan kesilir; konusmanin iki
+    yaninda en az pay_min (pratikte sinirin yarisi: 0.225 / 0.125 sn) kalir.
+    gecisler: [(lo, son, bas, hi, tur)] kayit zamani: onceki kelimenin bitisi (son) ve sonrakinin
+    baslangici (bas, Whisper); lo/hi arama sinirlari (kelimelerin ortasi); tur 'cumle' | 'kisa'.
+    gecisler None: metin yok, tum duraklamalar cumle_max ile.
+    Tekrar kesimlerinin birlesme yerlerindeki duraklama da en fazla cumle_max olur.
+    Doner: (yeni keep, kisaltilan [(s, e, hedef)], nefes [(a, b)] kisilacak araliklar)"""
+    esik = float(np.percentile(en.db, 95)) - konusma_db
+    sessiz = en.db < esik
+    kisaltilan = []
+    # tekrar kesimlerinin birlesme yerleri: iki parcanin sessizlik paylari toplanip uzun bir duraklama
+    # oluyordu (0.7-0.9 sn). Kesim yeri (hangi okuma, kelimeye gore nerede) degismez; sadece iki
+    # yandaki fazla sessizlik kirpilir, toplam cumle_max olur.
+    keep = [list(k) for k in keep]
+    for k in range(len(keep) - 1):
+        b, a = keep[k][1], keep[k + 1][0]
+        i = en.k(b)
+        while i > en.k(keep[k][0]) and sessiz[i]:
+            i -= 1
+        t1 = max(0.0, b - en.t(i + 1))             # parcanin sonundaki sessizlik
+        j = en.k(a)
+        while j < en.k(keep[k + 1][1]) and sessiz[j]:
+            j += 1
+        t2 = max(0.0, en.t(j - 1) - a)             # sonraki parcanin basindaki sessizlik
+        if t1 + t2 <= cumle_max + 0.02:
+            continue
+        y1 = min(t1, max(cumle_max / 2, cumle_max - t2))
+        y2 = min(t2, cumle_max - y1)
+        keep[k][1], keep[k + 1][0] = b - (t1 - y1), a + (t2 - y2)
+        kisaltilan.append((b - t1, b + t2, y1 + y2))
+    keep = [tuple(k) for k in keep]
+    adaylar = []                                   # (s, e, sinir)
+    if gecisler is None:
+        for a, b in keep:
+            ka, kb = en.k(a), en.k(b)
+            for i, j in _kosu(sessiz[ka:kb + 1]):
+                adaylar.append((en.t(ka + i), en.t(ka + j - 1), cumle_max))
+    else:
+        goruldu = set()
+        for lo, son, bas, hi, tur in gecisler:
+            ka, kb = en.k(max(lo, son - 0.25)), en.k(min(hi, bas + 0.25))
+            if kb <= ka:
+                continue
+            runs = _kosu(sessiz[ka:kb + 1])
+            if not runs:
+                continue
+            i, j = max(runs, key=lambda r: r[1] - r[0])
+            if (ka + i) in goruldu:
+                continue
+            goruldu.add(ka + i)
+            adaylar.append((en.t(ka + i), en.t(ka + j - 1), cumle_max if tur == "cumle" else kisa_max))
+    kes, nefes = [], []
+    for s, e, sinir in sorted(adaylar):
+        # duraklamanin icindeki uzunca sesler (nefes; konusma esiginin altinda ama duyulur)
+        # (iki yaninda sessizlik olmali: kelimeye bitisik yumusak son ses nefes sayilmaz)
+        ka, kb = en.k(s + kenar), en.k(e - kenar)
+        if kb > ka:
+            q = ~en.quiet[ka:kb + 1]
+            for i, j in _kosu(q):
+                if (j - i) * HOP >= nefes_min and i > 0 and j < len(q):
+                    nefes.append((en.t(ka + i) - HOP, en.t(ka + j - 1) + HOP))
+        if e - s <= sinir + 0.02:
+            continue
+        p = max(pay_min, sinir / 2)
+        if not any(a + 0.05 <= s and e <= b - 0.05 for a, b in keep):
+            continue                               # tutulan bir parcanin icinde degil
+        kes.append((s + p, e - p))
+        kisaltilan.append((s, e, sinir))
+    out = []
+    for a, b in keep:
+        cur = a
+        for c0, c1 in kes:
+            if a < c0 and c1 < b:
+                out.append((cur, c0))
+                cur = c1
+        out.append((cur, b))
+    return out, sorted(kisaltilan), nefes
+
+
+def gecis_listesi(analiz):
+    """metin_hizala.analyze sonucundan duraklama_kurali icin kelime gecisleri. Cumle sonu: metindeki
+    cumlenin son okunan kelimesi ya da Whisper'in . ! ? ile bitirdigi kelime; digerleri 'kisa'.
+    Parcalarin (tekrar kesimlerinin) birlesme yerleri dahil degil."""
+    tw = analiz["words"]
+    son = {max(s["heard"]) for s in analiz["sentences"] if s.get("heard")}
+    out = []
+    for a, b in analiz["pieces"]:
+        for i in range(a, b):
+            w0, w1 = tw[i], tw[i + 1]
+            cumle = i in son or w0["text"].strip().endswith((".", "!", "?", "…"))
+            out.append(((w0["start"] + w0["end"]) / 2, w0["end"], w1["start"],
+                        (w1["start"] + w1["end"]) / 2, "cumle" if cumle else "kisa"))
+    return out
+
+
+def kazanc_zarfi(n, sr, araliklar, db, rampa=0.01):
+    """araliklarda db kadar kisan, rampa sn yumusak gecisli kazanc dizisi (uzunluk n)"""
+    g = np.ones(n)
+    if not araliklar or not db:
+        return g
+    hedef = 10 ** (db / 20)
+    r = max(1, int(rampa * sr))
+    egri = np.cos(np.linspace(0, np.pi, r)) * 0.5 + 0.5       # 1 -> 0
+    for a, b in araliklar:
+        i, j = max(0, int(a * sr)), min(n, int(b * sr))
+        if j - i < 2 * r:
+            continue
+        g[i:j] = np.minimum(g[i:j], hedef)
+        g[i:i + r] = np.minimum(g[i:i + r], hedef + (1 - hedef) * egri)
+        g[j - r:j] = np.minimum(g[j - r:j], hedef + (1 - hedef) * egri[::-1])
+    return g
+
+
 class Zaman:
     """kayit zamani -> anlatim zamani"""
 

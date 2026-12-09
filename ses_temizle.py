@@ -1,12 +1,13 @@
 """
-Ses Temizleyici - konusma kayitlarini yapay zeka ile temizler.
+Ses Temizleyici - konusma kayitlarini temizler (Prompter Recorder ile ayni ses islemi).
 
 Kullanim: bir ya da birden fazla ses dosyasini "Sesi Temizle.bat" uzerine surukleyip birak
 (ya da cift tikla ve dosya sec). Islemden once hangi surumun uretilecegi sorulur:
-  1) <ad>_temiz.m4a   -> hibrit: senin gercek sesin + yapay zekanin tamamladigi tizler (Enter)
-  2) <ad>_tam_ai.m4a  -> sesin tamamen yapay zeka ile yeniden olusturulmus hali
-  3) ikisi
-Ses seviyesi orijinalle ayni tutulur.
+  1) <ad>_temiz_klasik.m4a -> yapay zekasiz: senin sesin, high-pass 75 Hz + hafif kompresor (Enter)
+  2) <ad>_temiz_ai.m4a     -> ayni zincir, 4.5 kHz ustunu yapay zeka yeniden uretir (hibrit)
+  3) karsilastirma: ikisi birden
+  4) <ad>_tam_ai.m4a       -> sesin tamamen yapay zeka ile yeniden olusturulmus hali
+1-3: seviye -14 LUFS, tepe en fazla -1 dBTP (lib/klasik.py). 4: seviye orijinalle ayni.
 
 Model: Resemble Enhance (MIT lisansi, lib/resemble_enhance/LICENSE).
 """
@@ -24,7 +25,8 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE / "lib"))
 
 # ---- Ayarlar -------------------------------------------------------------
-CIKTI = os.environ.get("SES_CIKTI", "")   # bos = her seferinde sor; ya da "hibrit", "ai", "ikisi"
+CIKTI = os.environ.get("SES_CIKTI", "")   # bos = sor; "karsilastir", "klasik", "hibrit", "ai"
+CIKTILAR = ("karsilastir", "klasik", "hibrit", "ai")
 NFE = int(os.environ.get("SES_NFE", 128))   # model adim sayisi (yuksek = daha temiz ama daha yavas)
 TAU = 0.3          # modelin "yaraticiligi" (dusuk = orijinale daha sadik)
 LAMBD = 0.1        # modelin icindeki gurultu temizleyici gucu (0-1)
@@ -154,62 +156,79 @@ def run_ai(model, mono, sr, chunk_s):
     return out.numpy(), osr
 
 
+def yapay_zeka_lazim():
+    return CIKTI in ("karsilastir", "hibrit", "ai")
+
+
+def zincirle_yaz(y, sr, channels, out_path, ff):
+    """high-pass + kompresor (lib/klasik.py), -14 LUFS / -1 dBTP, AAC m4a"""
+    import klasik
+    import mastering
+    z, kb = klasik.isle(y, sr)
+    u, o = klasik.seviyele(z, sr, ff, channels, log=lambda *a: None)
+    i, tp = mastering.write_outputs(u, channels, None, out_path, ff, klasik.TEPE_DBTP, sr=klasik.CIKIS_SR)
+    print(f"    {out_path.name}: {i:.1f} LUFS, tepe {tp:.1f} dBTP, kompresor ~{kb['gr_p90']:.1f} dB")
+
+
 def process(path: Path, ff):
     import numpy as np
-    import torch
-    from hybrid import hybrid
 
     print(f"\n>>> {path.name}")
     x, sr = decode(path, ff)
     channels = x.shape[1]
-    mono = x.mean(1)
+    mono = x.mean(1).astype(np.float64)
     dur = len(mono) / sr
-    hiz = HIZ.get((DEVICE, NFE))
-    # +0.12: hibrit, ses seviyesi olcumu ve kaydetme (20 dk'lik dosyada olculdu)
-    tahmin = f"~{max(1, round(dur * (hiz + 0.12) / 60))} dk" if hiz else "bilinmiyor"
-    print(f"    sure: {dur / 60:.1f} dk  (tahmini islem suresi: {tahmin})")
-    target = loudness(path, ff)
-
-    model = load_model()
-    t0 = time.time()
-    torch.manual_seed(0)
-    with torch.inference_mode():
-        # GPU: 12 sn'lik parcalar 8 GB bellege rahat sigar (20+ sn tasar ve cok yavaslar)
-        ai, ai_sr = run_ai(model, mono, sr, chunk_s=12.0 if DEVICE == "cuda" else 30.0)
-    ai = ai.astype(np.float64)
-    print(f"    yapay zeka bitti ({time.time() - t0:.0f} sn)")
-
     outs = []
-    if CIKTI in ("ikisi", "hibrit"):
-        y, osr, _ = hybrid(mono.astype(np.float64), sr, ai, ai_sr, fc=CROSSOVER_HZ,
-                          tiz_pay_db=TIZ_SINIRI_DB)
-        p = free_name(path.with_name(f"{path.stem}_temiz.m4a"))
-        write_m4a(y, osr, channels, p, ff, target)
+    if CIKTI in ("karsilastir", "klasik"):
+        p = free_name(path.with_name(f"{path.stem}_temiz_klasik.m4a"))
+        zincirle_yaz(mono, sr, channels, p, ff)
         outs.append(p)
-    if CIKTI in ("ikisi", "ai"):
-        p = free_name(path.with_name(f"{path.stem}_tam_ai.m4a"))
-        write_m4a(ai, ai_sr, channels, p, ff, target)
-        outs.append(p)
+    if yapay_zeka_lazim():
+        import torch
+        from hybrid import hybrid
+        hiz = HIZ.get((DEVICE, NFE))
+        # +0.12: hibrit, ses seviyesi olcumu ve kaydetme (20 dk'lik dosyada olculdu)
+        tahmin = f"~{max(1, round(dur * (hiz + 0.12) / 60))} dk" if hiz else "bilinmiyor"
+        print(f"    sure: {dur / 60:.1f} dk  (yapay zeka icin tahmini sure: {tahmin})")
+        model = load_model()
+        t0 = time.time()
+        torch.manual_seed(0)
+        with torch.inference_mode():
+            # GPU: 12 sn'lik parcalar 8 GB bellege rahat sigar (20+ sn tasar ve cok yavaslar)
+            ai, ai_sr = run_ai(model, mono, sr, chunk_s=12.0 if DEVICE == "cuda" else 30.0)
+        ai = ai.astype(np.float64)
+        print(f"    yapay zeka bitti ({time.time() - t0:.0f} sn)")
+        if CIKTI in ("karsilastir", "hibrit"):
+            y, osr, _ = hybrid(mono, sr, ai, ai_sr, fc=CROSSOVER_HZ, tiz_pay_db=TIZ_SINIRI_DB)
+            p = free_name(path.with_name(f"{path.stem}_temiz_ai.m4a"))
+            zincirle_yaz(y, osr, channels, p, ff)
+            outs.append(p)
+        if CIKTI == "ai":
+            p = free_name(path.with_name(f"{path.stem}_tam_ai.m4a"))
+            write_m4a(ai, ai_sr, channels, p, ff, loudness(path, ff))
+            outs.append(p)
     for p in outs:
         print(f"    kaydedildi: {p}")
 
 
 def sor_cikti():
     print("\nHangi surum uretilsin?")
-    print("  1) Temiz  - senin sesin + yapay zeka tizleri   (Enter'a basarsan bu)")
-    print("  2) Tam AI - tamamen yapay zeka ile yeniden olusturulmus")
-    print("  3) Ikisi")
-    secenek = {"": "hibrit", "1": "hibrit", "2": "ai", "3": "ikisi"}
+    print("  1) Klasik        - yapay zekasiz, senin sesin (hizli)   (Enter'a basarsan bu)")
+    print("  2) Yapay zekali  - 4.5 kHz ustunu yapay zeka yeniden uretir")
+    print("  3) Karsilastirma - klasik + yapay zekali, ikisi de")
+    print("  4) Tam AI        - tamamen yapay zeka ile yeniden olusturulmus")
+    secenek = {"": "klasik", "1": "klasik", "2": "hibrit", "3": "karsilastir", "4": "ai"}
     while True:
         try:
             s = input("Secimin [1]: ").strip()
         except EOFError:
             s = ""
         if s in secenek:
-            ad = {"hibrit": "Temiz", "ai": "Tam AI", "ikisi": "Ikisi"}[secenek[s]]
+            ad = {"karsilastir": "Karsilastirma", "klasik": "Klasik", "hibrit": "Yapay zekali",
+                  "ai": "Tam AI"}[secenek[s]]
             print(f"-> {ad}\n")
             return secenek[s]
-        print("Lutfen 1, 2 ya da 3 yaz.")
+        print("Lutfen 1, 2, 3 ya da 4 yaz.")
 
 
 def pick_files():
@@ -239,11 +258,12 @@ def main():
         print("Dosya secilmedi.")
         return
     global CIKTI
-    if CIKTI not in ("hibrit", "ai", "ikisi"):
+    if CIKTI not in CIKTILAR:
         CIKTI = sor_cikti()
     ff = ffmpeg_exe()
-    print("Model yukleniyor...")
-    load_model()
+    if yapay_zeka_lazim():
+        print("Model yukleniyor...")
+        load_model()
     ok = 0
     for f in files:
         try:

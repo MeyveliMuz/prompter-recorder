@@ -414,7 +414,8 @@ function islemiCiz(I) {
     (I.uyarilar || []).forEach(u => { h += `<p class="uyari"></p>`; });
     h += `<p class="dosya">Kayıt ${sureYaz(I.sure || 0)} → anlatım ${sureYaz(I.sure_anlatim || 0)} · ${sureYaz(I.gecen || 0)} sürdü<br>
       Klasörde: <b>1 ham kayıt</b> (dokunulmamış), <b>2 temiz (kesilmemiş)</b> (hiçbir şey çıkarılmadı),
-      <b>3 anlatım (kesilmiş)</b> (tekrarlar ve uzun duraklamalar çıkarıldı), <b>rapor</b>.</p>`;
+      <b>3 anlatım (kesilmiş)</b> (tekrarlar çıkarıldı, duraklamalar kısaldı), <b>rapor</b>.${(I.surumler || []).length > 1
+        ? "<br>Karşılaştırma için 2 ve 3'ün ikişer sürümü var: <b>klasik</b> (yapay zekâsız) ve <b>yapay zekâ</b>." : ""}</p>`;
     sonuc.innerHTML = h;
     sonuc.querySelectorAll(".uyari").forEach((p, k) => p.textContent = I.uyarilar[k]);
     const ul = sonuc.querySelector(".okuListe");
