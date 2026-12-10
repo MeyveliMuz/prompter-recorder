@@ -9,6 +9,7 @@ from scipy.signal import butter, sosfilt
 from scipy.ndimage import uniform_filter1d
 
 # ---- Ayarlar --------------------------------------------------------------
+GURULTU_AZALT = True    # arka plan gurultusunu azalt (lib/gurultu.py; profil duraklamalardan)
 HPF_HZ = 75.0           # bunun alti (ugultu, masa/kablo sesi) kesilir
 HPF_KADEME = 3          # Butterworth derecesi: 3 = 18 dB/oktav
 BAS_SHELF_DB = 0.0      # istege bagli genis bas shelf (180 Hz), en fazla +2 dB; 0 = yok
@@ -75,11 +76,19 @@ def kompresor(x, sr, oran=KOMP_ORAN, gr_db=KOMP_GR_DB, atak_ms=KOMP_ATAK_MS,
                        gr_p90=round(float(np.percentile(gk, 90)), 1), gr_max=round(float(gk.max()), 1))
 
 
-def isle(x, sr):
-    """high-pass (+ istege bagli bas shelf) + kompresor. Seviye sonra (mastering.master)."""
+def isle(x, sr, gurultu_azalt=None):
+    """high-pass -> gurultu azaltma -> (istege bagli bas shelf) -> kompresor. Seviye sonra
+    (mastering.master). Gurultu kompresorden once azaltilir: kompresor ve seviye yukseltme
+    gurultuyu de yukseltiyordu."""
     y = high_pass(np.asarray(x, np.float64), sr)
+    nr = dict(yapildi=False)
+    if GURULTU_AZALT if gurultu_azalt is None else gurultu_azalt:
+        import gurultu
+        y, nr = gurultu.temizle(y, sr)
     y = bas_shelf(y, sr, min(BAS_SHELF_DB, 2.0))
-    return kompresor(y, sr)
+    y, bilgi = kompresor(y, sr)
+    bilgi["gurultu"] = nr
+    return y, bilgi
 
 
 def seviyele(y, sr, ff, kanal=1, log=print):
@@ -97,4 +106,7 @@ def seviyele(y, sr, ff, kanal=1, log=print):
 
 def aciklama(bilgi=None):
     k = f", kompresör {KOMP_ORAN:g}:1" + (f" (yüksek yerlerde ~{bilgi['gr_p90']:.1f} dB)" if bilgi and bilgi.get("gr_p90") else "")
-    return (f"yapay zekâsız: high-pass {HPF_HZ:g} Hz{k}, {HEDEF_LUFS:g} LUFS, tepe en fazla {TEPE_DBTP:g} dBTP")
+    nr = (bilgi or {}).get("gurultu") or {}
+    g = (f", gürültü azaltma {nr['azalt_db']:g} dB (profil duraklamalardan, {nr['profil_sn']:g} sn)"
+         if nr.get("yapildi") else "")
+    return (f"yapay zekâsız: high-pass {HPF_HZ:g} Hz{g}{k}, {HEDEF_LUFS:g} LUFS, tepe en fazla {TEPE_DBTP:g} dBTP")

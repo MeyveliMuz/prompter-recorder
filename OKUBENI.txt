@@ -14,7 +14,8 @@ NASIL KULLANILIR
 CIKTILAR (orijinal dosyanin yanina kaydedilir, orijinale dokunulmaz)
 Islem baslamadan once pencerede hangi surumun uretilecegi sorulur:
   1) Klasik  -> <ad>_temiz_klasik.m4a : yapay zekasiz. Senin sesin oldugu gibi: 75 Hz alti kesilir
-                                        (ugultu), hafif kompresor (2.5:1, yuksek yerlerde ~3-4 dB).
+                                        (ugultu), arka plan gurultusu 30 dB azaltilir, hafif
+                                        kompresor (2.5:1, yuksek yerlerde ~3-4 dB).
                                         Yapay zeka beklemedigi icin cok hizli. Sadece Enter'a
                                         basarsan bu secilir.
   2) Yapay zekali -> <ad>_temiz_ai.m4a : ayni zincir; 4.5 kHz ustunu yapay zeka yeniden uretir ve
@@ -37,7 +38,8 @@ AYARLAR (ses_temizle.py dosyasinin basinda)
 - CIKTI  : bos (varsayilan) = her seferinde sor. "karsilastir", "klasik", "hibrit" ya da "ai"
            yazarsan soru sorulmaz, hep o uretilir.
 - Klasik zincirin ayarlari (high-pass, kompresor, -14 LUFS / -1 dBTP) lib/klasik.py basinda;
-  Prompter Recorder da ayni dosyayi kullanir.
+  Prompter Recorder da ayni dosyayi kullanir. Gurultu azaltma: lib/klasik.py GURULTU_AZALT
+  (True/False), ayarlari lib/gurultu.py basinda (AZALT_DB = 30).
 - TAU    : dusuk = orijinale daha sadik, yuksek = daha "yaratici"
 - CROSSOVER_HZ : hibritte bu frekansin altinda senin sesin kullanilir (varsayilan 4500)
 - TIZ_SINIRI_DB : 0.0. Yapay zekanin tizleri (s/ş/ç) her an, gercek kaydin ayni bantdaki
@@ -210,13 +212,22 @@ CIKTILAR  (Belgeler\Anlatım Kayıtları\<tarih saat> <metin adi>\ klasorune)
                                    (zamanlariyla), kisaltilan duraklamalar.
 - metin.txt                      : okudugun metnin kopyasi. (_kelimeler.json: aracin ic verisi)
 Ses Sesi Temizle ile ayni islenir (lib/klasik.py): 75 Hz high-pass (18 dB/oktav, bas yukseltme
-yok), hafif kompresor (2.5:1, yuksek yerlerde ~3-4 dB), her dosya ayri ayri -14 LUFS'a getirilir,
+yok), gurultu azaltma, hafif kompresor (2.5:1, yuksek yerlerde ~3-4 dB), her dosya ayri ayri -14 LUFS'a getirilir,
 gercek tepe en fazla -1 dBTP (4x ornekli sinirlayici). 24 bit WAV 44.1 kHz + AAC 256k m4a.
 DURAKLAMALAR (kesilmis surumde): cumle sonundaki duraklama en fazla 0.45 sn, virgul ve diger kisa
 duraklamalar en fazla 0.25 sn kalir; konusmanin iki yaninda en az ~0.12 sn pay birakilir, kesim
 duraklamanin ortasindan yapilir. Nefes konusma sayilmaz (duraklamaya dahildir); duraklamada kalan
 nefes sesi -12 dB kisilir. Cumle sonunu metindeki noktalamadan bilir (metin yoksa hepsi 0.45 sn).
 Tekrar kesimlerinin birlesme yerlerine dokunulmaz (kesim noktasi secimi eskisi gibi).
+GURULTU AZALTMA (yapay zekasiz, Wiener filtresi): gurultu profili her kaydin kendi
+duraklamalarindan otomatik alinir (Audacity'deki gibi elle secmek gerekmez). Her frekansta o anki
+sesin gurultuye gore ne kadar guclu oldugu tahmin edilir; gurultu baskin bantlar 30 dB'e kadar
+kisilir, konusma baskin bantlar gecer. Fan/oda ugultusu, cizirti ve 13.3 kHz civarindaki sabit
+islik birlikte azalir. Olculen (bilinen gurultu eklenerek): duraklamada ~-22 dB, kelime
+kenarlarinda -13 dB, konusma sirasinda -3 dB; konusmanin kendisi -0.05 dB (10-16 kHz -0.6 dB).
+Ilk denenen spektral kapi (Audacity tarzi) konusma sirasinda gurultuyu oldugu gibi geciriyordu;
+gurultu konusmayla acilip kapaniyor ("arkadan ugultu") gibi duyuluyordu.
+Agiz/fare tiki gibi kisa ve sabit olmayan sesler gurultu sayilmaz, dokunulmaz.
 MIKROFON AYARI (Havit GK61): Windows'un ses isleme efektleri (laptoptaki intelliGo) kaydi 7.5 kHz'de
 kesiyordu, ses bogulup temizlikte s/ş/ç cizirdiyordu. Kapatilinca kayit ~20 kHz'e cikti (olculdu):
   - Ayarlar > Sistem > Ses > USB Microphone > Audio enhancements (Ses gelistirmeleri): Off
